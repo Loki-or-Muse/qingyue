@@ -1,0 +1,116 @@
+name: Build unsigned IPA (self-build)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: "Your own bundle ID. Leave empty to use com.yuedumy.app."
+        required: false
+        default: ""
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/build-ipa.yml"
+      - "trigger-build.txt"
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          ls /Applications | grep -i xcode || true
+          NEWEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          echo "Selecting: $NEWEST"
+          sudo xcode-select -s "$NEWEST"
+          xcodebuild -version
+          swift --version
+
+      - name: Prepare GoogleService-Info.plist
+        env:
+          PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+        run: |
+          if [ -f GoogleService-Info.plist ]; then
+            echo "Using GoogleService-Info.plist committed in the repo root."
+          elif [ -n "$PLIST_B64" ]; then
+            echo "$PLIST_B64" | base64 --decode > GoogleService-Info.plist
+            echo "Restored GoogleService-Info.plist from secret."
+          else
+            # No Firebase project: generate a placeholder so the app can
+            # configure Firebase and launch; account/cloud features stay inert.
+            cat > GoogleService-Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>API_KEY</key><string>AIzaSyPlaceholderKeyForQingyueBuildOnly00</string>
+            <key>GCM_SENDER_ID</key><string>123456789012</string>
+            <key>PLIST_VERSION</key><string>1</string>
+            <key>BUNDLE_ID</key><string>com.yuedumy.app</string>
+            <key>PROJECT_ID</key><string>qingyue-placeholder</string>
+            <key>STORAGE_BUCKET</key><string>qingyue-placeholder.appspot.com</string>
+            <key>IS_ADS_ENABLED</key><false/>
+            <key>IS_ANALYTICS_ENABLED</key><false/>
+            <key>IS_APPINVITE_ENABLED</key><false/>
+            <key>IS_GCM_ENABLED</key><true/>
+            <key>IS_SIGNIN_ENABLED</key><true/>
+            <key>GOOGLE_APP_ID</key><string>1:123456789012:ios:0123456789abcdef0123456789abcdef</string>
+          </dict>
+          </plist>
+          PLIST
+            echo "Generated placeholder GoogleService-Info.plist (Firebase disabled)."
+          fi
+          ls -l GoogleService-Info.plist
+
+      - name: Disable Crashlytics symbol upload (no Firebase project)
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path("Yuedu-Reader.xcodeproj/project.pbxproj")
+          s = p.read_text()
+          s2 = re.sub(r'shellScript = "if .*Crashlytics/run.*";',
+                      lambda m: 'shellScript = "true\\n";', s)
+          print("patched" if s2 != s else "no match")
+          p.write_text(s2)
+          PY
+
+      - name: Replace bundle ID
+        env:
+          BID: ${{ inputs.bundle_id }}
+        run: |
+          BID=${BID:-com.yuedumy.app}
+          echo "Using bundle ID: $BID"
+          sed -i '' "s/com\.zhangruilin\.yuedureader/$BID/g" Yuedu-Reader.xcodeproj/project.pbxproj
+          grep -n "PRODUCT_BUNDLE_IDENTIFIER" Yuedu-Reader.xcodeproj/project.pbxproj | head
+
+      - name: Build (Release, unsigned)
+        run: |
+          xcodebuild \
+            -project Yuedu-Reader.xcodeproj \
+            -scheme Yuedu-Reader \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DD \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package IPA
+        run: |
+          APP=$(ls -d build/DD/Build/Products/Release-iphoneos/*.app | head -1)
+          echo "App: $APP"
+          rm -rf Payload Yuedu-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Yuedu-unsigned.ipa Payload
+          ls -lh Yuedu-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Yuedu-unsigned-ipa
+          path: Yuedu-unsigned.ipa
+          retention-days: 3
