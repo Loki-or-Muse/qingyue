@@ -154,7 +154,7 @@ struct ChapterTitleInspectorView: View {
             Section(localized("線條")) {
                 metricSlider(
                     localized("線條粗細"),
-                    value: doubleBinding(
+                    value: Binding(
                         get: {
                             guard case let .line(value) = selectedLayer?.content else { return line.width }
                             return value.width
@@ -227,7 +227,7 @@ struct ChapterTitleInspectorView: View {
             )
             metricSlider(
                 localized("字號"),
-                value: doubleBinding(
+                value: Binding(
                     get: { appearanceStyle(selectedLayer ?? layer).ruleStyle.text.fontSize ?? 24 },
                     set: { value in mutateStyle(layer) { $0.ruleStyle.text.fontSize = value } }
                 ),
@@ -306,7 +306,7 @@ struct ChapterTitleInspectorView: View {
             if let gradient = decoration.backgroundGradient {
                 metricSlider(
                     localized("漸層角度"),
-                    value: doubleBinding(
+                    value: Binding(
                         get: {
                             appearanceStyle(selectedLayer ?? layer).ruleStyle.decoration.backgroundGradient?.angleDegrees
                                 ?? gradient.angleDegrees
@@ -334,7 +334,7 @@ struct ChapterTitleInspectorView: View {
             }
             metricSlider(
                 localized("不透明度"),
-                value: doubleBinding(
+                value: Binding(
                     get: { appearanceStyle(selectedLayer ?? layer).ruleStyle.decoration.opacity ?? 1 },
                     set: { value in mutateStyle(layer) { $0.ruleStyle.decoration.opacity = value } }
                 ),
@@ -417,7 +417,7 @@ struct ChapterTitleInspectorView: View {
             }
             metricSlider(
                 localized("圓角"),
-                value: doubleBinding(
+                value: Binding(
                     get: { appearanceStyle(selectedLayer ?? layer).ruleStyle.decoration.cornerRadius ?? 0 },
                     set: { value in mutateStyle(layer) { $0.ruleStyle.decoration.cornerRadius = value } }
                 ),
@@ -434,7 +434,7 @@ struct ChapterTitleInspectorView: View {
         return Section(localized("邊框與陰影")) {
             metricSlider(
                 localized("邊框粗細"),
-                value: doubleBinding(
+                value: Binding(
                     get: { appearanceStyle(selectedLayer ?? layer).ruleStyle.decoration.borders?[.top]?.width ?? 0 },
                     set: { value in
                         mutateStyle(layer) { style in
@@ -557,7 +557,7 @@ struct ChapterTitleInspectorView: View {
     }
 
     private func edgeBinding(_ layer: ChapterTitleLayer, edge: ReaderStyleEdge) -> Binding<Double> {
-        doubleBinding(
+        Binding(
             get: {
                 let edges = appearanceStyle(selectedLayer ?? layer).ruleStyle.decoration.padding ?? .init()
                 return edges.value(for: edge)
@@ -577,7 +577,7 @@ struct ChapterTitleInspectorView: View {
         keyPath: WritableKeyPath<ReaderStyleImagePresentation, Double>,
         fallback: Double
     ) -> Binding<Double> {
-        doubleBinding(
+        Binding(
             get: {
                 appearanceStyle(selectedLayer ?? layer).ruleStyle.decoration.backgroundImage?[keyPath: keyPath]
                     ?? fallback
@@ -619,7 +619,7 @@ struct ChapterTitleInspectorView: View {
         keyPath: WritableKeyPath<ReaderStyleShadow, Double>,
         fallback: Double
     ) -> Binding<Double> {
-        doubleBinding(
+        Binding(
             get: {
                 let shadows = appearanceStyle(selectedLayer ?? layer).ruleStyle.decoration.shadows
                 return shadows.indices.contains(index) ? shadows[index][keyPath: keyPath] : fallback
@@ -653,10 +653,6 @@ struct ChapterTitleInspectorView: View {
         Slider(value: value, in: range, step: step)
             .accessibilityLabel(title)
             .accessibilityValue(formatted)
-    }
-
-    private func doubleBinding(get: @escaping @MainActor @Sendable () -> Double, set: @escaping @MainActor @Sendable (Double) -> Void) -> Binding<Double> {
-        Binding(get: get, set: set)
     }
 
     private func colorBinding(hex: UInt32, update: @escaping (UInt32) -> Void) -> Binding<Color> {
