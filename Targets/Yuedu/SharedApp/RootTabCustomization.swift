@@ -58,7 +58,7 @@ enum RootTabItem: String, CaseIterable, Codable, Hashable, Identifiable {
     /// 深浅两版：发现指南针浅色描线、深色实心（映匣 safari.fill）。
     func defaultSystemImage(colorScheme: ColorScheme) -> String {
         if self == .discover {
-            return colorScheme == .dark ? "safari.fill" : "safari"
+            return "safari.fill"
         }
         return defaultSystemImage
     }
