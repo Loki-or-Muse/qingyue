@@ -120,7 +120,7 @@ request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
 request.usesLanguageCorrection = true
 let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
 try? handler.perform([request])
-return (request.results?? []).compactMap { $0.topCandidates(1).first?.string}
+return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string}
 }.value
 let stopWords: Set<String> = ["书架", "发现", "搜索", "设置", "继续阅读", "最近阅读",
 "排行榜", "热门", "推荐", "全部", "分类", "完结", "连载"]

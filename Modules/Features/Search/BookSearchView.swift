@@ -681,9 +681,9 @@ struct BookSearchView: View {
 
     private var resultList: some View {
         if #available(iOS 18.0, *) {
-            modernResultList
+            AnyView(modernResultList)
         } else {
-            iOS17ResultList
+            AnyView(iOS17ResultList)
         }
     }
 
