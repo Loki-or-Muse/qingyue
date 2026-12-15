@@ -171,12 +171,17 @@ private struct ShelfHeroPage: View {
                 // 顶部模糊（用户 2026-12-15）：状态栏/按钮区封面渐变模糊，
                 // 向下溶回清晰封面，不留色带边；再罩一层同明暗渐变保可读。
                 VStack(spacing: 0) {
+                    // 模糊范围照映匣克制：只罩状态栏+右上圆钮区（约 118pt），
+                    // 上段实糊、下段渐溶，封面主体保持清晰。
                     Rectangle()
                         .fill(.ultraThinMaterial)
-                        .frame(height: 150)
+                        .frame(height: 118)
                         .mask {
-                            LinearGradient(colors: [.black, .black.opacity(0)],
-                                           startPoint: .top, endPoint: .bottom)
+                            LinearGradient(stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black, location: 0.45),
+                                .init(color: .black.opacity(0), location: 1),
+                            ], startPoint: .top, endPoint: .bottom)
                         }
                         .overlay {
                             LinearGradient(
