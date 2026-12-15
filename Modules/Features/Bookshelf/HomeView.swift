@@ -3228,6 +3228,8 @@ private struct ShelfCoverflowView: View {
             ScrollViewReader { scrollProxy in
             ScrollView {
             VStack(spacing: 0) {
+              // 首屏区：Coverflow+书名作者+全部书架胶囊，胶囊落在作者下方、底栏上方。
+              VStack(spacing: 0) {
                 Spacer(minLength: 24)
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: -coverWidth * 0.38) {
@@ -3271,7 +3273,10 @@ private struct ShelfCoverflowView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 14)
+                    Spacer(minLength: 0)
                 }
+              }
+              .frame(minHeight: max(proxy.size.height - 110, coverHeight * 1.42 + 150))
                 // 正下方全部书架网格：三列，点开同样封面放大过渡。
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3),
