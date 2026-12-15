@@ -280,6 +280,9 @@ struct BookSearchView: View {
     @State private var errorMsg: String? = nil
     @State private var submittedQuery = ""
     @State private var showsSearchHistory = false
+    @State private var showsSourceScopeSheet = false
+    /// 类型/范围藏在搜索框下方展开里，默认收起（全源、只搜小说）。
+    @State private var filtersExpanded = false
     @FocusState private var searchFieldFocused: Bool
     @State private var needsSearchResubmission = false
     /// The session scope as the reader changes it on this page.
@@ -362,13 +365,17 @@ struct BookSearchView: View {
 
     var body: some View {
         AdaptiveContentContainer(maxWidth: DSLayout.readableExpandedWidth) {
-            // 单个搜索框靠 offset 在居中/顶部间移动，保住 TextField 焦点不丢。
-            GeometryReader { _ in
-            ZStack(alignment: .top) {
+            // 搜索框居中固定（2026-12-15 用户拍板）：位置永远不变，
+            // 聚焦/输入/出结果都不移动——没有位移动画就没有跳动。
+            // 类型/范围藏在框下方展开里，默认收起。
             VStack(spacing: 0) {
-                Color.clear.frame(height: 68)
-                // 类型/来源控件已删（全源、只搜小说）：只剩搜索进度，
-                // 搜索中才出现，不占位、不抢动画顺序。
+                Color.clear.frame(height: max(idleSearchOffset, 0))
+                searchBarRow
+                filterToggle
+                if filtersExpanded {
+                    filterChips
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
                 if isSearchInProgress {
                     HStack {
                         SearchProgressControl(
@@ -385,48 +392,35 @@ struct BookSearchView: View {
                 }
                 if isIdleCentered {
                     if enabledSources.isEmpty, !offersPublicLibraries {
-                        hintView
-                            .frame(maxHeight: 220)
-                            .padding(.top, idleSearchOffset + 70)
+                        hintView.frame(maxHeight: 220)
                     }
                     Spacer()
                 } else {
-                ZStack {
-                    if showsCombinedResults || !aggregator.results.isEmpty {
-                        resultList
-                    } else if aggregator.isSearching {
-                        ProgressView(localized("搜索中…"))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .rootTabTitleScrollAnchor()
-                    } else if aggregator.isPaused {
-                        pausedPlaceholder
-                            .rootTabTitleScrollAnchor()
-                    } else if shouldShowEmptyResult {
-                        emptyResultView
-                            .rootTabTitleScrollAnchor()
-                    } else {
-                        Color.clear
-                            .rootTabTitleScrollAnchor()
+                    ZStack {
+                        if showsCombinedResults || !aggregator.results.isEmpty {
+                            resultList
+                        } else if aggregator.isSearching {
+                            ProgressView(localized("搜索中…"))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .rootTabTitleScrollAnchor()
+                        } else if aggregator.isPaused {
+                            pausedPlaceholder
+                                .rootTabTitleScrollAnchor()
+                        } else if shouldShowEmptyResult {
+                            emptyResultView
+                                .rootTabTitleScrollAnchor()
+                        } else {
+                            Color.clear
+                                .rootTabTitleScrollAnchor()
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
             }
-            searchBarRow
-                .offset(y: isIdleCentered ? idleSearchOffset : 0)
-                // 只动画搜索框自己的位移：整栈动画会把结果区/scope 栏的
-                // 插入一起卷进来交叉淡化，就是真机看到的重影。阻尼拉满
-                // 不回弹，免得框到位后还跳一下。
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: isIdleCentered)
-            }
-            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: filtersExpanded)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // 键盘弹起不改布局高度：旧版 ZStack 被键盘顶缩，框位移动画
-            // 中途改靶跳动。结果区延伸到键盘下可滚动，不受影响。
+            // 键盘弹起不改布局高度，居中框纹丝不动。
             .ignoresSafeArea(.keyboard, edges: .bottom)
-            // No page background here: the full-screen one below paints the page. A second one
-            // inside the safe area drew the theme's picture again, lower, under the bar and the
-            // search field (2026-10-17).
             .background {
                 UnifiedSearchFeed(query: showsCombinedResults ? trimmedQuery : "", shelf: shelfSearch,
                                   libraries: librarySearch, aggregator: aggregator,
@@ -448,6 +442,13 @@ struct BookSearchView: View {
         )
         // The page's only item-based destination (see `SearchPagePush`).
         .navigationDestination(item: $pushed, destination: SearchPagePushDestination.init(push:))
+        .sheet(isPresented: $showsSourceScopeSheet) {
+            SearchSourceScopeSheet(
+                enabledSources: enabledSources,
+                initialScope: activeScope,
+                onSave: applySearchSourceScope
+            )
+        }
         .sheet(isPresented: $showsSearchHistory) {
             searchHistorySheet
         }
@@ -617,6 +618,65 @@ struct BookSearchView: View {
     /// same paused state, so the same ring resumes an automatically paused search.
     private var isSearchInProgress: Bool {
         aggregator.isSearching || aggregator.isPaused
+    }
+
+    /// 框下方的小展开入口：类型/范围藏在这里，默认全源、只搜小说。
+    private var filterToggle: some View {
+        Button {
+            filtersExpanded.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Text(localized("筛选"))
+                Image(systemName: "chevron.down")
+                    .imageScale(.small)
+                    .rotationEffect(.degrees(filtersExpanded ? 180 : 0))
+            }
+            .font(DSFont.caption)
+            .foregroundStyle(DSColor.textSecondary)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(localized("筛选"))
+        .accessibilityValue(filtersExpanded ? localized("已展开") : localized("已收起"))
+    }
+
+    private var filterChips: some View {
+        HStack(spacing: DSSpacing.sm) {
+            if isAtTabRoot {
+                SearchKindFilterChip(model: unifiedSearch)
+            }
+            if !enabledSources.isEmpty {
+                SearchSourceScopeCapsule(
+                    title: sourceScopeSummary,
+                    isCustom: activeScope.mode == .custom,
+                    action: { showsSourceScopeSheet = true }
+                )
+            }
+            Spacer(minLength: DSSpacing.sm)
+        }
+        .padding(.horizontal, DSSpacing.lg)
+        .padding(.vertical, DSSpacing.xs)
+    }
+
+    private var sourceScopeSummary: String {
+        switch activeScope.mode {
+        case .all:
+            return localized("全部來源配置")
+        case .custom:
+            return String(format: localized("已選 %d 個來源配置"),
+                          activeScope.resolvedSources(from: enabledSources).count)
+        }
+    }
+
+    private func applySearchSourceScope(_ newScope: SearchSourceScope) {
+        guard newScope != activeScope else { return }
+        // 只对本次搜索生效，不持久化：每次打开默认全源。
+        editedSessionScope = newScope
+        submittedQuery = ""
+        needsSearchResubmission = !trimmedQuery.isEmpty
+        aggregator.cancelAndClear()
     }
 
     private var resultList: some View {
