@@ -2389,10 +2389,11 @@ struct BookGridCell: View {
             .buttonStyle(.plain)
 
             VStack(alignment: .leading, spacing: 2) {
+                // 书名作者各一行省略：网格行高齐平，长名不撑高整行。
                 Text(book.title)
                     .font(DSFont.bookshelfGridTitle(compact: isCompactLayout))
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(paintTitleColor)
 
