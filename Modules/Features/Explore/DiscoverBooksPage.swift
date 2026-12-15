@@ -58,6 +58,8 @@ private struct DiscoverBooksContent: View {
     @State private var selectedID: UUID?
     @State private var artworks: [UUID: HeroArtwork.Artwork] = [:]
     @State private var pushedBook: OnlineBook?
+    @State private var showSwitcher = false
+    @State private var sourceQuery = ""
 
     init(source: BookSource, sources: [BookSource],
          selectedSourceURL: Binding<String>, selectedCategoryKey: Binding<String>) {
@@ -337,40 +339,70 @@ private struct DiscoverBooksContent: View {
     }
 
     private var switcherMenu: some View {
-        Menu {
-            Section(localized("书源")) {
-                ForEach(sources, id: \.bookSourceUrl) { candidate in
-                    Button {
-                        selectedCategoryKey = ""
-                        selectedSourceURL = candidate.bookSourceUrl
-                    } label: {
-                        if candidate.bookSourceUrl == source.bookSourceUrl {
-                            Label(candidate.bookSourceName, systemImage: "checkmark")
-                        } else {
-                            Text(candidate.bookSourceName)
+        Button { showSwitcher = true } label: {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .accessibilityLabel(localized("切换书源与榜单"))
+        .sheet(isPresented: $showSwitcher) { switcherSheet }
+    }
+
+    /// 切源页：源太多加搜索框（输起点即筛），下方榜单分类。
+    private var switcherSheet: some View {
+        NavigationStack {
+            List {
+                Section(localized("书源")) {
+                    ForEach(filteredSources, id: \.bookSourceUrl) { candidate in
+                        Button {
+                            selectedCategoryKey = ""
+                            selectedSourceURL = candidate.bookSourceUrl
+                            showSwitcher = false
+                        } label: {
+                            HStack {
+                                Text(candidate.bookSourceName)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if candidate.bookSourceUrl == source.bookSourceUrl {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
                         }
                     }
                 }
-            }
-            if !model.sections.isEmpty {
-                Section(localized("榜单")) {
-                    ForEach(model.sections) { candidate in
-                        Button {
-                            selectedCategoryKey = candidate.item.stableKey
-                        } label: {
-                            if candidate.id == section?.id {
-                                Label(candidate.title, systemImage: "checkmark")
-                            } else {
-                                Text(candidate.title)
+                if !model.sections.isEmpty {
+                    Section(localized("榜单")) {
+                        ForEach(model.sections) { candidate in
+                            Button {
+                                selectedCategoryKey = candidate.item.stableKey
+                                showSwitcher = false
+                            } label: {
+                                HStack {
+                                    Text(candidate.title)
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    if candidate.id == section?.id {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-        } label: {
-            Image(systemName: "slider.horizontal.3")
+            .searchable(text: $sourceQuery,
+                        prompt: localized("搜索书源，如起点"))
+            .navigationTitle(localized("切换书源与榜单"))
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .accessibilityLabel(localized("切换书源与榜单"))
+        .presentationDetents([.medium, .large])
+    }
+
+    private var filteredSources: [BookSource] {
+        let query = sourceQuery.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return sources }
+        return sources.filter {
+            $0.bookSourceName.localizedCaseInsensitiveContains(query)
+                || $0.bookSourceUrl.localizedCaseInsensitiveContains(query)
+        }
     }
 }
 
