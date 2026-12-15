@@ -192,6 +192,24 @@ private struct HeroScrollOffsetKey: PreferenceKey {
     }
 }
 
+/// 纵向滚动偏移直报（iOS 18+）：contentOffset 含下拉负值，Hero 下拉缩放靠它；
+/// 旧 preference minY 在下拉回弹时不可靠（顶边断开那版）。iOS 17 走 preference。
+private struct HeroScrollGeometryReporter: ViewModifier {
+    var onOffset: (CGFloat) -> Void
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { _, offset in
+                onOffset(offset)
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// A tapped shelf card's cover: where it is (nil before it reported a frame) and what
 /// it draws. The radius has to match what the card clipped with, or the card
 /// visibly re-rounds as it lifts off the shelf.
@@ -1424,6 +1442,7 @@ struct HomeView: View {
                     // 顶穿安全区后加高标题区那截，封面顶到状态栏、底部位置不变。
                     height: heroHeight + heroBleedInset,
                     scrollState: heroScroll,
+                    backdropInParent: true,
                     onContinue: { book in openBook(book, from: page, tapped: nil) },
                     onSelectionChange: { book, artwork in
                         heroBook = book
@@ -1513,6 +1532,20 @@ struct HomeView: View {
         // Hero 还是停在标题带下方。文件夹页是 push 页，不穿。
         .ignoresSafeArea(.container, edges: heroTopBleed && page.isOnPager ? .top : [])
         .coordinateSpace(.named(Self.heroScrollSpace))
+        .background(alignment: .top) {
+            // 映匣架构：backdrop 在 ScrollView 之外钉顶，下拉内容下移时它只
+            // 整图等比缩放、顶边不动，不再断边露底（旧版在内容里抵消偏移失效）。
+            if showsHero {
+                let book = heroCurrentBook ?? heroBooks.first
+                ShelfHeroBackdrop(
+                    book: book,
+                    artwork: heroArtwork,
+                    height: heroHeight + heroBleedInset,
+                    scrollState: heroScroll
+                )
+                .ignoresSafeArea(.container, edges: .top)
+            }
+        }
         .background {
             if showsHero, let paint = heroArtwork?.paint {
                 paint.color.ignoresSafeArea()
@@ -1534,6 +1567,12 @@ struct HomeView: View {
             }
         }
         .animation(reduceMotion ? nil : DSAnimation.standard, value: heroCollapsed)
+        .modifier(HeroScrollGeometryReporter { offset in
+            guard showsHero else { return }
+            heroScroll.update(offset: offset, heroHeight: heroHeight + heroBleedInset)
+            let collapsed = offset > (heroHeight + heroBleedInset) * 0.55
+            if collapsed != heroCollapsed { heroCollapsed = collapsed }
+        })
         .onPreferenceChange(HeroScrollOffsetKey.self) { minY in
             guard showsHero else { return }
             heroScroll.update(offset: -minY, heroHeight: heroHeight + heroBleedInset)

@@ -34,6 +34,10 @@ struct ShelfHeroView: View {
     /// Hero 区高度（约 2/3 屏），由调用方按可用空间给，折叠动画也归调用方。
     let height: CGFloat
     var scrollState: ShelfHeroScrollState? = nil
+    /// backdrop 由父视图挂在纵向 ScrollView 之外（映匣架构）：下拉时内容下移
+    /// 而 backdrop 钉在屏幕顶只缩放，顶边永不露底。true 时本视图只剩透明
+    /// pager + 圆点，backdrop/顶部模糊由 ShelfHeroBackdrop 承担。
+    var backdropInParent = false
     /// 点「继续读」：调用方调 HomeView.openBook，本视图不自己开书。
     var onContinue: (ReadingBook) -> Void
     /// 当前选中书与其素材（paint / 明暗）变化时报给父视图做整页染色；
@@ -56,7 +60,9 @@ struct ShelfHeroView: View {
         // 就是重影，页内色与整页色还各变各的（染色不同步）。
         GeometryReader { proxy in
             ZStack(alignment: .top) {
-                backdrop(width: proxy.size.width)
+                if !backdropInParent {
+                    backdrop(width: proxy.size.width)
+                }
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
                         ForEach(books) { book in
@@ -81,7 +87,9 @@ struct ShelfHeroView: View {
                 .scrollPosition(id: $selectedID, anchor: .center)
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                topBlur
+                if !backdropInParent {
+                    topBlur
+                }
             }
             .frame(width: proxy.size.width, height: height)
         }
@@ -361,11 +369,12 @@ private struct ShelfHeroPage: View {
 }
 
 /// backdrop 视差/下拉缩放（映匣 DiscoverBackdrop fitsWidth 参数一比一）：
-/// - 上滑：backdrop 在纵向滚动内容里，+0.22 偏移 = 相对屏幕 0.78 倍速跟随；
-///   过 45% 高度后渐隐溶入整页 paint（opacity 公式同映匣）。
-/// - 下拉：整图锚顶缩放 scale = 1 + 下拉量/图高（映匣
-///   `1 + max(0,-scrollY)/pictureHeight`，anchor .top），同时 offset 抵消
-///   内容下移、顶边钉在屏幕顶——旧版 offset 顺着内容下移+缩放，顶边出边。
+/// backdrop 挂在纵向 ScrollView 之外钉顶（映匣 DiscoverView 的 ZStack 结构），
+/// 不随内容移动，所以不需要抵消偏移——旧版在内容里靠 offset 抵消下移，
+/// 真机下拉时顶边断开露 paint 底色、无伸缩（2026-12-15 用户视频）。
+/// - 上滑：offset -0.78 倍速跟随内容上移；过 45% 高度后渐隐溶入 paint。
+/// - 下拉：整图等比缩放 scale = 1 + 下拉量/图高（映匣
+///   `1 + max(0,-scrollY)/pictureHeight`，anchor .top），顶边钉住不动。
 private struct HeroBackdropParallax: ViewModifier {
     var state: ShelfHeroScrollState?
     let height: CGFloat
@@ -388,8 +397,8 @@ private struct HeroBackdropParallaxBody<Content: View>: View {
     var body: some View {
         let offset = state.offset
         content()
-            .scaleEffect(offset < 0 ? 1 + (-offset) / max(height, 1) : 1, anchor: .top)
-            .offset(y: offset < 0 ? offset : offset * 0.22)
+            .scaleEffect(1 + max(0, -offset) / max(height, 1), anchor: .top)
+            .offset(y: -max(0, offset) * 0.78)
             .opacity(offset <= 0 ? 1
                      : max(0, 1 - max(0, offset - height * 0.45) / (height * 0.55)))
     }
@@ -414,7 +423,7 @@ private struct HeroTopPinBody<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        content().offset(y: min(state.offset, 0))
+        content() // backdrop 已在滚动区外钉顶，顶部模糊不再需要抵消偏移
     }
 }
 
@@ -426,6 +435,76 @@ private struct ShelfHeroCoverLoader: View {
 
     var body: some View {
         BookshelfCoverStyle.artwork(for: book, colorScheme: colorScheme, displaySize: size)
+    }
+}
+
+
+/// Hero backdrop（父视图挂 ScrollView 之外版）：paint 底 + 烤图 + 顶部模糊，
+/// 下拉整图等比缩放顶边钉住、上滑 0.78 视差渐隐（映匣 DiscoverBackdrop）。
+struct ShelfHeroBackdrop: View {
+    let book: ReadingBook?
+    let artwork: HeroArtwork.Artwork?
+    let height: CGFloat
+    var scrollState: ShelfHeroScrollState? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .top) {
+                (artwork?.paint ?? CoverTint.RGB(red: 0.93, green: 0.95, blue: 0.94)).color
+                if let baked = artwork?.bakedImage {
+                    Image(uiImage: baked)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: width, height: height)
+                        .clipped()
+                } else if let book {
+                    ShelfHeroCoverLoader(book: book, size: CGSize(width: width, height: height))
+                        .frame(width: width, height: height * 0.62)
+                        .clipped()
+                        .frame(width: width, height: height, alignment: .top)
+                }
+                topBlur
+            }
+            .frame(width: width, height: height)
+            .clipped()
+            .modifier(HeroBackdropParallax(state: scrollState, height: height))
+            .id(book?.id)
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: book?.id)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: artwork?.paint)
+        }
+        .frame(height: height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var topBlur: some View {
+        let isLight = artwork?.isLightPage ?? true
+        return VStack(spacing: 0) {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .frame(height: 118)
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.45),
+                        .init(color: .black.opacity(0), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .overlay {
+                    LinearGradient(
+                        colors: [
+                            (isLight ? Color.white : Color.black).opacity(0.30),
+                            (isLight ? Color.white : Color.black).opacity(0),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+            Spacer(minLength: 0)
+        }
     }
 }
 
