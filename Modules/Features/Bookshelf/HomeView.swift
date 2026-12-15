@@ -280,7 +280,9 @@ struct HomeView: View {
     @ObservedObject private var subscription = SubscriptionStore.shared
     // 青阅 1.0（2026-12-14 用户拍板）：默认网格，Hero 只在网格「全部」页；
     // 已存过偏好的老用户保持其选择，列表模式无 Hero。
-    @AppStorage("bookLayoutIsGrid") private var isGridMode = true
+    /// 书架布局：网格（默认）/ 列表 / Coverflow，可切换并记住。
+    @AppStorage("bookLayoutMode") private var layoutMode = "grid"
+    private var isGridMode: Bool { layoutMode == "grid" }
     @AppStorage(BookSortOrder.storageKey) private var sortOrder = BookSortOrder.manual.rawValue
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Namespace private var bookTransition
@@ -959,9 +961,10 @@ struct HomeView: View {
 
             Divider()
 
-            Picker("", selection: $isGridMode) {
-                Label(localized("列表"), systemImage: "list.bullet").tag(false)
-                Label(localized("格狀"), systemImage: "square.grid.2x2").tag(true)
+            Picker("", selection: $layoutMode) {
+                Label(localized("列表"), systemImage: "list.bullet").tag("list")
+                Label(localized("格狀"), systemImage: "square.grid.2x2").tag("grid")
+                Label("Coverflow", systemImage: "rectangle.on.rectangle.angled").tag("coverflow")
             }
             .pickerStyle(.inline)
             .labelsHidden()
@@ -1180,7 +1183,11 @@ struct HomeView: View {
     @ViewBuilder
     private func shelfContent(_ page: ShelfPage, isInView: Bool) -> some View {
         let listed = entries(onPage: page)
-        if isGridMode {
+        if layoutMode == "coverflow" {
+            ShelfCoverflowView(entries: listed) { book in
+                openBook(book, from: page, tapped: nil)
+            }
+        } else if isGridMode {
             bookGrid(entries: listed, page: page, isInView: isInView)
         } else {
             bookList(entries: listed, page: page, isInView: isInView)
@@ -3130,5 +3137,123 @@ extension BookshelfFolderGridCell: @MainActor Equatable {
 extension BookshelfFolderRow: @MainActor Equatable {
     static func == (lhs: BookshelfFolderRow, rhs: BookshelfFolderRow) -> Bool {
         lhs.name == rhs.name && lhs.books == rhs.books && lhs.isSelecting == rhs.isSelecting
+    }
+}
+
+
+// MARK: - Coverflow
+
+/// Coverflow 模式（2026-12-15 用户视频参照经典 Cover Flow）：中间封面正面，
+/// 两侧绕 Y 轴转开、重叠排布，下方倒影，居中书名作者。横滑切换，
+/// 点中间打开，点两侧滑到中间。默认网格，此模式在 ••• 里切换。
+private struct ShelfCoverflowView: View {
+    let entries: [ShelfEntry]
+    var onOpen: (ReadingBook) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selectedID: String?
+
+    private var books: [ReadingBook] { entries.compactMap(\.book) }
+    private var selectedBook: ReadingBook? {
+        books.first { "book:" + $0.id.uuidString == selectedID } ?? books.first
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let coverWidth = min(proxy.size.width * 0.52, 260)
+            let coverHeight = coverWidth * 1.5
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: -coverWidth * 0.38) {
+                        ForEach(books) { book in
+                            coverCell(book, width: coverWidth, height: coverHeight)
+                                .id("book:" + book.id.uuidString)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .contentMargins(.horizontal, max((proxy.size.width - coverWidth) / 2, 0),
+                                for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $selectedID, anchor: .center)
+                .scrollIndicators(.hidden)
+                .frame(height: coverHeight * 1.42)
+                if let book = selectedBook {
+                    Text(book.title)
+                        .font(DSFont.headline)
+                        .foregroundStyle(DSColor.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .padding(.horizontal, 40)
+                    Text(book.author)
+                        .font(DSFont.caption)
+                        .foregroundStyle(DSColor.textSecondary)
+                        .lineLimit(1)
+                        .padding(.top, 4)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .onAppear {
+            if selectedID == nil { selectedID = books.first.map { "book:" + $0.id.uuidString } }
+        }
+        .accessibilityIdentifier("home_coverflow")
+    }
+
+    private func coverCell(_ book: ReadingBook, width: CGFloat, height: CGFloat) -> some View {
+        let isSelected = book.id == selectedBook?.id
+        return VStack(spacing: 0) {
+            cover(book, width: width, height: height)
+            // 倒影：镜像封面渐隐（经典 Cover Flow）。
+            cover(book, width: width, height: height)
+                .scaleEffect(x: 1, y: -1)
+                .frame(height: height * 0.42, alignment: .top)
+                .clipped()
+                .mask {
+                    LinearGradient(colors: [.black.opacity(0.35), .clear],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .accessibilityHidden(true)
+        }
+        .frame(width: width)
+        .scrollTransition(.interactive) { content, phase in
+            // phase.value: 左侧为负、居中 0、右侧为正；两侧转开约 55°。
+            content
+                .rotation3DEffect(
+                    .degrees(reduceMotion ? 0 : phase.value * -55),
+                    axis: (x: 0, y: 1, z: 0),
+                    anchor: phase.value > 0 ? .leading : .trailing,
+                    perspective: 0.5
+                )
+                .scaleEffect(1 - abs(phase.value) * 0.10)
+                .opacity(1 - abs(phase.value) * 0.25)
+        }
+        .zIndex(isSelected ? 1 : 0)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isSelected {
+                onOpen(book)
+            } else {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+                    selectedID = "book:" + book.id.uuidString
+                }
+            }
+        }
+        .accessibilityLabel(book.title)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func cover(_ book: ReadingBook, width: CGFloat, height: CGFloat) -> some View {
+        BookshelfCoverStyle.artwork(
+            for: book, colorScheme: colorScheme,
+            displaySize: CGSize(width: width, height: height)
+        )
+        .frame(width: width, height: height)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .shadow(color: .black.opacity(0.25), radius: 8, x: 0, y: 4)
     }
 }
