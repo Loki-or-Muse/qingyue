@@ -1211,8 +1211,8 @@ struct HomeView: View {
     private func shelfContent(_ page: ShelfPage, isInView: Bool) -> some View {
         let listed = entries(onPage: page)
         if layoutMode == "coverflow" {
-            ShelfCoverflowView(entries: listed) { book in
-                openBook(book, from: page, tapped: nil)
+            ShelfCoverflowView(entries: listed) { book, tapped in
+                openBook(book, from: page, tapped: tapped)
             }
         } else if isGridMode {
             bookGrid(entries: listed, page: page, isInView: isInView)
@@ -3198,7 +3198,16 @@ extension BookshelfFolderRow: @MainActor Equatable {
 /// 点中间打开，点两侧滑到中间。默认网格，此模式在 ••• 里切换。
 private struct ShelfCoverflowView: View {
     let entries: [ShelfEntry]
-    var onOpen: (ReadingBook) -> Void
+    /// 带居中封面的位置/图打开：封面放大过渡，不再白块从下冒（tapped=nil 的替身卡）。
+    var onOpen: (ReadingBook, BookshelfTappedCover) -> Void
+    @State private var coverBoxes: [UUID: BookshelfCoverFrameBox] = [:]
+
+    private func box(for book: ReadingBook) -> BookshelfCoverFrameBox {
+        if let box = coverBoxes[book.id] { return box }
+        let box = BookshelfCoverFrameBox()
+        DispatchQueue.main.async { coverBoxes[book.id] = box }
+        return box
+    }
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -3311,6 +3320,7 @@ private struct ShelfCoverflowView: View {
         let isSelected = book.id == selectedBook?.id
         return VStack(spacing: 0) {
             cover(book, width: width, height: height)
+                .reportBookshelfCoverFrame(into: box(for: book), onChange: nil)
             // 倒影：镜像封面渐隐（经典 Cover Flow）。
             cover(book, width: width, height: height)
                 .scaleEffect(x: 1, y: -1)
@@ -3339,7 +3349,7 @@ private struct ShelfCoverflowView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if isSelected {
-                onOpen(book)
+                onOpen(book, box(for: book).tappedCover())
             } else {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
                     selectedID = "book:" + book.id.uuidString
