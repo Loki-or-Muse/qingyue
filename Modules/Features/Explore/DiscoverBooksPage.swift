@@ -12,7 +12,11 @@ struct DiscoverBooksPage: View {
     @AppStorage("discover.books.categoryKey") private var selectedCategoryKey = ""
 
     private var sources: [BookSource] {
-        DiscoverViewModel.exploreSources(in: sourceStore.sources)
+        // 不看 enabledExplore 开关：起点等源常关着，过滤掉就进不去；
+        // 只要启用且有 exploreUrl 就能进发现页。
+        sourceStore.sources.filter {
+            $0.enabled && $0.exploreUrl.contains(where: { !$0.isWhitespace })
+        }
     }
 
     private var source: BookSource? {
@@ -189,7 +193,8 @@ private struct DiscoverBooksContent: View {
                     title: display.book.name,
                     author: display.book.author,
                     sourceBaseURL: section.coverBaseURL,
-                    sourceHeaders: section.coverHeaders
+                    sourceHeaders: section.coverHeaders,
+                    sourceID: source.id
                 )
                 .frame(width: width, height: height * 0.62)
                 .clipped()
@@ -210,7 +215,7 @@ private struct DiscoverBooksContent: View {
         let ink = isLightPageFor(display) ? Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255) : Color.white
         return ZStack(alignment: .bottom) {
             // 隐藏封面加载器：回报图片算 paint/烤图给 backdrop，本页透明。
-            DiscoverCoverLoader(display: display, section: section,
+            DiscoverCoverLoader(display: display, section: section, sourceID: source.id,
                                 size: CGSize(width: width, height: height)) { artwork in
                 artworks[display.id] = artwork
             }
@@ -458,6 +463,7 @@ private struct DiscoverBooksContent: View {
 private struct DiscoverCoverLoader: View {
     let display: DiscoverBookDisplay
     let section: DiscoverShowcaseSection
+    var sourceID: UUID? = nil
     let size: CGSize
     var onArtworkReady: (HeroArtwork.Artwork) -> Void
 
@@ -470,7 +476,8 @@ private struct DiscoverCoverLoader: View {
             title: display.book.name,
             author: display.book.author,
             sourceBaseURL: section.coverBaseURL,
-            sourceHeaders: section.coverHeaders
+            sourceHeaders: section.coverHeaders,
+            sourceID: sourceID
         )
         .environment(\.coverImageObserver, CoverImageBindingObserver(image: $coverImage))
         .task(id: coverImage.map(ObjectIdentifier.init)) {
