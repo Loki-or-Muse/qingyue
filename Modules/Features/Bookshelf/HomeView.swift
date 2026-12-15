@@ -3278,7 +3278,7 @@ private struct ShelfCoverflowView: View {
                     Spacer(minLength: 0)
                 }
               }
-              .frame(minHeight: max(proxy.size.height - 110, coverHeight * 1.42 + 150))
+              .frame(minHeight: max(proxy.size.height, coverHeight * 1.42 + 150)) // 首屏干净：网格整页在屏外，下滑/点箭头才见
                 // 网格页固定头：继续阅读点后跳回 Coverflow。
                 HStack {
                     Text(localized("全部书架"))
@@ -3301,6 +3301,7 @@ private struct ShelfCoverflowView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
+                .id("coverflow-grid")
                 // 正下方全部书架网格：三列，点开同样封面放大过渡。
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3),
@@ -3313,7 +3314,6 @@ private struct ShelfCoverflowView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 28)
                 .padding(.bottom, 110)
-                .id("coverflow-grid")
             }
             .frame(width: proxy.size.width)
             }
