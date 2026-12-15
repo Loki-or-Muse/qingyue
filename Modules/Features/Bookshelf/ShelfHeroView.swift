@@ -452,25 +452,30 @@ struct ShelfHeroBackdrop: View {
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
+            // 层级照映匣：paint 底 → 图（下拉缩放/视差）→ 顶部模糊独立层。
+            // 模糊层在图上方但不进 parallax/clipped，下拉放大时不黏连、不跟着缩放。
             ZStack(alignment: .top) {
-                (artwork?.paint ?? CoverTint.RGB(red: 0.93, green: 0.95, blue: 0.94)).color
-                if let baked = artwork?.bakedImage {
-                    Image(uiImage: baked)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: width, height: height)
-                        .clipped()
-                } else if let book {
-                    ShelfHeroCoverLoader(book: book, size: CGSize(width: width, height: height))
-                        .frame(width: width, height: height * 0.62)
-                        .clipped()
-                        .frame(width: width, height: height, alignment: .top)
+                ZStack(alignment: .top) {
+                    (artwork?.paint ?? CoverTint.RGB(red: 0.93, green: 0.95, blue: 0.94)).color
+                    if let baked = artwork?.bakedImage {
+                        Image(uiImage: baked)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: width, height: height)
+                            .clipped()
+                    } else if let book {
+                        ShelfHeroCoverLoader(book: book, size: CGSize(width: width, height: height))
+                            .frame(width: width, height: height * 0.62)
+                            .clipped()
+                            .frame(width: width, height: height, alignment: .top)
+                    }
                 }
+                .frame(width: width, height: height)
+                .clipped()
+                .modifier(HeroBackdropParallax(state: scrollState, height: height))
                 topBlur
             }
             .frame(width: width, height: height)
-            .clipped()
-            .modifier(HeroBackdropParallax(state: scrollState, height: height))
             .id(book?.id)
             .transition(.opacity)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: book?.id)

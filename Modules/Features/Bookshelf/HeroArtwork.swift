@@ -153,7 +153,7 @@ enum HeroArtwork {
         let extent = CGRect(origin: .zero, size: size)
 
         // 全糊版：半径按图宽比例，通栏大图约 28pt 等效。
-        let blurRadius = max(12, size.width * 0.045)
+        let blurRadius = max(12, size.width * 0.055)
         guard let blurred = CIFilter(name: "CIGaussianBlur", parameters: [
             kCIInputImageKey: base.clampedToExtent(), kCIInputRadiusKey: blurRadius,
         ])?.outputImage?.cropped(to: extent) else { return nil }
