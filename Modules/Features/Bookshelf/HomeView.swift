@@ -3320,11 +3320,9 @@ private struct ShelfCoverflowView: View {
             .scrollBounceBehavior(.always, axes: .vertical)
             }
             .background {
-                // 居中封面 paint 整页染色，切换交叉淡入与 Hero 同节奏。
-                (selectedPaint?.color ?? DSColor.background)
+                // 背景白色浅色更舒服（用户 2026-12-16），不再随封面染色。
+                Color(red: 0.97, green: 0.98, blue: 0.97)
                     .ignoresSafeArea()
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35),
-                               value: selectedPaint)
                 // 隐藏加载居中封面图供取色（同 Hero 管线）。
                 if let book = selectedBook {
                     BookshelfCoverStyle.artwork(
@@ -3353,9 +3351,8 @@ private struct ShelfCoverflowView: View {
         selectedBook.flatMap { paints[$0.id]?.paint }
     }
     private var primaryText: Color {
-        guard let paint = selectedPaint else { return DSColor.textPrimary }
-        return CoverTint.luminance(paint) >= 0.58
-            ? Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255) : .white
+        // 白色浅底固定深字。
+        Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255)
     }
 
     private func computeSelectedPaint() async {
