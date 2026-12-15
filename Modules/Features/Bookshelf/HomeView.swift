@@ -1531,6 +1531,8 @@ struct HomeView: View {
         // 内容也要顶穿：只扩外框的话 ScrollView 仍按安全区内缩首项，
         // Hero 还是停在标题带下方。文件夹页是 push 页，不穿。
         .ignoresSafeArea(.container, edges: heroTopBleed && page.isOnPager ? .top : [])
+        // 下拉回弹：内容不足一屏也允许拉出回弹，Hero 缩放随偏移回落。
+        .scrollBounceBehavior(.always, axes: .vertical)
         .coordinateSpace(.named(Self.heroScrollSpace))
         .background(alignment: .top) {
             // 映匣架构：backdrop 在 ScrollView 之外钉顶，下拉内容下移时它只

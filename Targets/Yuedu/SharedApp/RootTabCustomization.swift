@@ -45,7 +45,7 @@ enum RootTabItem: String, CaseIterable, Codable, Hashable, Identifiable {
     var defaultSystemImage: String {
         switch self {
         case .bookshelf: return "books.vertical.fill"
-        case .discover: return "compass.fill"
+        case .discover: return "safari.fill"
         case .explore: return "safari.fill"
         case .library: return "building.columns.fill"
         case .rss: return "newspaper.fill"
