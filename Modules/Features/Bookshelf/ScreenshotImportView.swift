@@ -52,9 +52,8 @@ HStack(spacing: 12) {
 Button {
 candidate.selected.toggle()
 } label: {
-Image(systemName: candidate.selected
-? "checkmark.circle.fill": "circle")
-.foregroundStyle(candidate.selected? DSColor.accent: DSColor.textSecondary)
+Image(systemName: candidate.selected ? "checkmark.circle.fill" : "circle")
+.foregroundStyle(candidate.selected ? DSColor.accent : DSColor.textSecondary)
 }
 .buttonStyle(.plain)
 VStack(alignment:.leading, spacing: 2) {
