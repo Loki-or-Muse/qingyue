@@ -3,7 +3,6 @@ import Combine
 import CryptoKit
 import Foundation
 import os
-import Security
 import UIKit
 
 /// Diagnostic log for backup/restore. Watch on device via Console.app
@@ -124,11 +123,12 @@ final class ICloudSyncManager: ObservableObject {
     /// creating a CKContainer then traps at launch. Only touch CloudKit when the
     /// entitlement is actually present in the running signature.
     nonisolated static var hasCloudKitEntitlement: Bool {
-        guard let task = SecTaskCreateFromSelf(nil),
-              let value = SecTaskCopyValueForEntitlement(
-                  task, "com.apple.developer.icloud-container-identifiers" as CFString, nil)
-        else { return false }
-        return (value as? [String])?.contains(containerIdentifier) ?? false
+        // No provisioning profile (App Store build): entitled as declared.
+        // Sideloaded: the re-signing profile lists the entitlements it grants.
+        guard let profile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: profile)
+        else { return true }
+        return data.range(of: Data(containerIdentifier.utf8)) != nil
     }
 
     @Published private(set) var isSyncing = false
