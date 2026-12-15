@@ -301,7 +301,8 @@ struct HomeView: View {
     // 已存过偏好的老用户保持其选择，列表模式无 Hero。
     /// 书架布局：网格（默认）/ 列表 / Coverflow，可切换并记住。
     @AppStorage("bookLayoutMode") private var layoutMode = "grid"
-    @AppStorage("coverflowBackground") private var coverflowBackground = "white"
+    @AppStorage("coverflowBackground") private var coverflowBackground = "custom"
+    @AppStorage("coverflowCustomColor") private var coverflowCustomColor = "F7FAF7"
     private var isGridMode: Bool { layoutMode == "grid" }
     @AppStorage(BookSortOrder.storageKey) private var sortOrder = BookSortOrder.manual.rawValue
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -999,11 +1000,17 @@ struct HomeView: View {
 
             if layoutMode == "coverflow" {
                 Picker("", selection: $coverflowBackground) {
-                    Label(localized("白色背景"), systemImage: "circle").tag("white")
                     Label(localized("封面染色"), systemImage: "paintpalette").tag("dye")
+                    Label(localized("自定义背景"), systemImage: "paintbrush").tag("custom")
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+                if coverflowBackground == "custom" {
+                    ColorPicker(localized("背景颜色"), selection: Binding(
+                        get: { Color(hexString: coverflowCustomColor) },
+                        set: { coverflowCustomColor = $0.hexString }
+                    ), supportsOpacity: false)
+                }
             }
 
             Divider()
@@ -3225,7 +3232,8 @@ private struct ShelfCoverflowView: View {
     /// 居中封面染色：背景随居中本 paint 联动（与 Hero 同取色/缓存）。
     @State private var paints: [UUID: HeroArtwork.Artwork] = [:]
     @State private var selectedCoverImage: UIImage?
-    @AppStorage("coverflowBackground") private var coverflowBackground = "white"
+    @AppStorage("coverflowBackground") private var coverflowBackground = "custom"
+    @AppStorage("coverflowCustomColor") private var coverflowCustomColor = "F7FAF7"
 
     private var books: [ReadingBook] { entries.compactMap(\.book) }
     private var selectedBook: ReadingBook? {
@@ -3334,7 +3342,7 @@ private struct ShelfCoverflowView: View {
                 // 背景二选一：白色浅色（默认）/ 随居中封面染色，••• 菜单切换。
                 (coverflowBackground == "dye"
                     ? (selectedPaint?.color ?? DSColor.background)
-                    : Color(red: 0.97, green: 0.98, blue: 0.97))
+                    : Color(hexString: coverflowCustomColor))
                     .ignoresSafeArea()
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.35),
                                value: selectedPaint)
@@ -3370,7 +3378,9 @@ private struct ShelfCoverflowView: View {
             return CoverTint.luminance(paint) >= 0.58
                 ? Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255) : .white
         }
-        return Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255)
+        let rgb = CoverTint.RGB(hexString: coverflowCustomColor)
+        return CoverTint.luminance(rgb) >= 0.58
+            ? Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255) : .white
     }
 
     private func computeSelectedPaint() async {

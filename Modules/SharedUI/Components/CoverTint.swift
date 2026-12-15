@@ -18,6 +18,14 @@ enum CoverTint {
 
         var color: Color { Color(red: red, green: green, blue: blue) }
 
+        init(hexString: String) {
+            var value: UInt64 = 0
+            Scanner(string: hexString).scanHexInt64(&value)
+            red = Double((value >> 16) & 0xFF) / 255
+            green = Double((value >> 8) & 0xFF) / 255
+            blue = Double(value & 0xFF) / 255
+        }
+
         func scaled(by factor: Double) -> RGB {
             RGB(red: red * factor, green: green * factor, blue: blue * factor)
         }
@@ -183,5 +191,15 @@ private struct CoverImageReport: ViewModifier {
         content.onChange(of: image.map(ObjectIdentifier.init), initial: true) {
             if let image, let observer { observer.coverDrew(image) }
         }
+    }
+}
+
+
+extension Color {
+    init(hexString: String) { self = CoverTint.RGB(hexString: hexString).color }
+    var hexString: String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "%02X%02X%02X", Int(r * 255), Int(g * 255), Int(b * 255))
     }
 }

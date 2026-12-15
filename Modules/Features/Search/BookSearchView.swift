@@ -369,7 +369,7 @@ struct BookSearchView: View {
             // 聚焦/输入/出结果都不移动——没有位移动画就没有跳动。
             // 类型/范围藏在框下方展开里，默认收起。
             VStack(spacing: 0) {
-                Color.clear.frame(height: isIdleCentered ? max(idleSearchOffset, 0) : 12)
+                Color.clear.frame(height: 12) // 固定最上面原始位置：聚焦/出结果都不位移，无跳动重影
                 searchBarRow
                 filterToggle
                 if filtersExpanded {
@@ -418,7 +418,6 @@ struct BookSearchView: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: filtersExpanded)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: isIdleCentered)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // 键盘弹起不改布局高度，居中框纹丝不动。
             .ignoresSafeArea(.keyboard, edges: .bottom)
