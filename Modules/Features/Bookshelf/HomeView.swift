@@ -3225,8 +3225,9 @@ private struct ShelfCoverflowView: View {
         GeometryReader { proxy in
             let coverWidth = min(proxy.size.width * 0.52, 260)
             let coverHeight = coverWidth * 1.5
+            ScrollView {
             VStack(spacing: 0) {
-                Spacer(minLength: 0)
+                Spacer(minLength: 24)
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: -coverWidth * 0.38) {
                         ForEach(books) { book in
@@ -3255,9 +3256,22 @@ private struct ShelfCoverflowView: View {
                         .lineLimit(1)
                         .padding(.top, 4)
                 }
-                Spacer(minLength: 0)
+                // 正下方全部书架网格：三列，点开同样封面放大过渡。
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3),
+                    spacing: 20
+                ) {
+                    ForEach(books) { book in
+                        gridCell(book, width: (proxy.size.width - 40 - 32) / 3)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 28)
+                .padding(.bottom, 110)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
+            .frame(width: proxy.size.width)
+            }
+            .scrollBounceBehavior(.always, axes: .vertical)
             .background {
                 // 居中封面 paint 整页染色，切换交叉淡入与 Hero 同节奏。
                 (selectedPaint?.color ?? DSColor.background)
@@ -3314,6 +3328,28 @@ private struct ShelfCoverflowView: View {
         )
         guard !Task.isCancelled else { return }
         paints[book.id] = made
+    }
+
+    private func gridCell(_ book: ReadingBook, width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            cover(book, width: width, height: width * 1.5)
+                .reportBookshelfCoverFrame(into: box(for: book), onChange: nil)
+            Text(book.title)
+                .font(DSFont.caption.weight(.semibold))
+                .foregroundStyle(primaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Text(book.author)
+                .font(DSFont.caption)
+                .foregroundStyle(primaryText.opacity(0.72))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .frame(width: width, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { onOpen(book, box(for: book).tappedCover()) }
+        .accessibilityLabel(book.title)
+        .accessibilityAddTraits(.isButton)
     }
 
     private func coverCell(_ book: ReadingBook, width: CGFloat, height: CGFloat) -> some View {
