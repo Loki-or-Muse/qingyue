@@ -252,6 +252,7 @@ struct HomeView: View {
 
     @State private var showAddSheet = false
     @State private var showCalibreWireless = false
+    @State private var showScreenshotImport = false
     @State private var addSheetSessionID = UUID()
     @State private var showLegacyImportChooser = false
     @State private var legacyImportSequence =
@@ -762,6 +763,9 @@ struct HomeView: View {
                 addSheetSessionID = UUID()
                 showAddSheet = true
             }
+            .sheet(isPresented: $showScreenshotImport) {
+                ScreenshotImportView().environmentObject(store)
+            }
             .sheet(isPresented: $showCalibreWireless) {
                 AdaptiveSheetContainer(maxWidth: DSLayout.readableListWidth) {
                     NavigationStack {
@@ -916,6 +920,11 @@ struct HomeView: View {
                     showCalibreWireless = true
                 } label: {
                     Label(localized("電腦傳書"), systemImage: "desktopcomputer")
+                }
+                Button {
+                    showScreenshotImport = true
+                } label: {
+                    Label(localized("截圖掃描匯入"), systemImage: "text.viewfinder")
                 }
             } label: {
                 Image(systemName: "plus")
