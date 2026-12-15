@@ -362,7 +362,8 @@ struct HomeView: View {
     /// keeps that cover width and fits as many more columns as there is room for, instead of
     /// covers taller than the screen.
     private var gridColumnCount: Int {
-        let chosen = max(gs.bookshelfGridColumnCount, 1)
+        // 手机竖屏固定三列（2026-12-15 用户拍板）；大屏保留设置列数。
+        let chosen = sizeClass == .regular ? max(gs.bookshelfGridColumnCount, 1) : 3
         let portraitWidth = gridGeometry.portraitWidth
         guard portraitWidth > 0, gridGeometry.width > portraitWidth else { return chosen }
         let coverWidth = gridCellWidth(containerWidth: portraitWidth, columns: chosen)
@@ -1476,13 +1477,12 @@ struct HomeView: View {
             }
             .padding(.horizontal, gridHorizontalInset)
             .padding(.top, DSSpacing.md)
+            // 至少露 9 本的高度（三列三行）：没书/书少也留足页面高度，
+            // Hero 下接网格可完整下滑。行高=封面(2:3)+书名作者区约 48。
+            .frame(minHeight: (gridCoverDisplaySize.height + 48) * 3 + DSSpacing.lg * 2,
+                   alignment: .top)
             // 浮动玻璃底栏遮挡末行：留出底栏高度再加余量，末行可完整滚出。
             .padding(.bottom, 110)
-            // 书架页做长可下滑：书少时 Hero+网格也超出一屏，
-            // Hero 下接网格完整滚动（2026-12-15 用户要求）。
-            if showsHero {
-                Color.clear.frame(height: 320)
-            }
           }
           .background {
             // The page in view measures its scroll for the title's fade; a group's page
