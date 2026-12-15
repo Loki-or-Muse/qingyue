@@ -375,7 +375,7 @@ private struct ShelfHeroPage: View {
 /// - 上滑：offset -0.78 倍速跟随内容上移；过 45% 高度后渐隐溶入 paint。
 /// - 下拉：整图等比缩放 scale = 1 + 下拉量/图高（映匣
 ///   `1 + max(0,-scrollY)/pictureHeight`，anchor .top），顶边钉住不动。
-private struct HeroBackdropParallax: ViewModifier {
+struct HeroBackdropParallax: ViewModifier {
     var state: ShelfHeroScrollState?
     let height: CGFloat
 
@@ -407,7 +407,7 @@ private struct HeroBackdropParallaxBody<Content: View>: View {
 
 /// 顶部模糊联动缩放：独立层、同系数（1 + 下拉量/图高）锚顶缩放；
 /// 上滑不视差（模糊只罩状态栏区，钉顶）。
-private struct HeroBlurLinkedScale: ViewModifier {
+struct HeroBlurLinkedScale: ViewModifier {
     var state: ShelfHeroScrollState?
     let height: CGFloat
     @ViewBuilder

@@ -65,6 +65,8 @@ private struct DiscoverBooksContent: View {
     @State private var showSwitcher = false
     @State private var sourceQuery = ""
     @State private var railShownCount = 24
+    /// 下拉伸缩/模糊联动与书架 Hero 同一套（ShelfHeroScrollState）。
+    @StateObject private var heroScroll = ShelfHeroScrollState()
     /// 常用源收藏置顶（逗号分隔 URL）。
     @AppStorage("discover.books.pinnedSourceURLs") private var pinnedSourceURLs = ""
 
@@ -117,7 +119,25 @@ private struct DiscoverBooksContent: View {
                 .padding(.bottom, 110)
             }
             .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.always, axes: .vertical)
+            .coordinateSpace(.named("discover-hero-scroll"))
+            .modifier(HeroScrollGeometryReporter { offset in
+                heroScroll.update(offset: offset, heroHeight: heroHeight)
+            })
+            .onPreferenceChange(DiscoverHeroOffsetKey.self) { minY in
+                if #unavailable(iOS 18.0) {
+                    heroScroll.update(offset: -minY, heroHeight: heroHeight)
+                }
+            }
             .ignoresSafeArea(edges: .top)
+            .background(alignment: .top) {
+                // 映匣/Hero 架构：backdrop 在 ScrollView 之外钉顶，下拉整图
+                // 等比缩放顶边不动、模糊独立层同系数联动，不再断边露底。
+                if !topBooks.isEmpty, let section {
+                    backdrop(section: section, width: proxy.size.width, height: heroHeight)
+                        .ignoresSafeArea(.container, edges: .top)
+                }
+            }
             .background {
                 if let paint { paint.color.ignoresSafeArea() }
             }
@@ -156,7 +176,6 @@ private struct DiscoverBooksContent: View {
 
     private func hero(section: DiscoverShowcaseSection, width: CGFloat, height: CGFloat) -> some View {
         ZStack(alignment: .top) {
-            backdrop(section: section, width: width, height: height)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(topBooks) { display in
@@ -175,6 +194,14 @@ private struct DiscoverBooksContent: View {
             }
         }
         .frame(width: width, height: height)
+        .background {
+            GeometryReader { geo in
+                Color.clear.preference(
+                    key: DiscoverHeroOffsetKey.self,
+                    value: geo.frame(in: .named("discover-hero-scroll")).minY
+                )
+            }
+        }
     }
 
     @ViewBuilder
@@ -182,6 +209,7 @@ private struct DiscoverBooksContent: View {
         let display = selectedBook
         let artwork = display.flatMap { artworks[$0.id] }
         ZStack(alignment: .top) {
+          ZStack(alignment: .top) {
             (artwork?.paint ?? CoverTint.RGB(red: 0.93, green: 0.95, blue: 0.94)).color
             if let baked = artwork?.bakedImage {
                 Image(uiImage: baked)
@@ -202,12 +230,46 @@ private struct DiscoverBooksContent: View {
                 .clipped()
                 .frame(width: width, height: height, alignment: .top)
             }
+          }
+          .frame(width: width, height: height)
+          .clipped()
+          .modifier(HeroBackdropParallax(state: heroScroll, height: height))
+          // 顶部模糊独立层（同 Hero）：图上方、不进 clipped/parallax，
+          // 下拉同系数锚顶联动缩放，渐溶带随图长不断层。
+          topBlur
+            .modifier(HeroBlurLinkedScale(state: heroScroll, height: height))
         }
         .frame(width: width, height: height)
-        .clipped()
         .id(display?.id)
         .transition(.opacity)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: selectedID)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var topBlur: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .frame(height: 118)
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.45),
+                        .init(color: .black.opacity(0), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .overlay {
+                    LinearGradient(
+                        colors: [
+                            (isLightPage ? Color.white : Color.black).opacity(0.30),
+                            (isLightPage ? Color.white : Color.black).opacity(0),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+            Spacer(minLength: 0)
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -513,5 +575,14 @@ private struct DiscoverCoverLoader: View {
             guard !Task.isCancelled else { return }
             onArtworkReady(made)
         }
+    }
+}
+
+
+/// iOS 17 兜底：Hero 顶部在滚动坐标系的位置。
+private struct DiscoverHeroOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat { 0 }
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }

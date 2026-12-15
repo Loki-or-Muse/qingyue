@@ -194,7 +194,7 @@ private struct HeroScrollOffsetKey: PreferenceKey {
 
 /// 纵向滚动偏移直报（iOS 18+）：contentOffset 含下拉负值，Hero 下拉缩放靠它；
 /// 旧 preference minY 在下拉回弹时不可靠（顶边断开那版）。iOS 17 走 preference。
-private struct HeroScrollGeometryReporter: ViewModifier {
+struct HeroScrollGeometryReporter: ViewModifier {
     var onOffset: (CGFloat) -> Void
     @ViewBuilder
     func body(content: Content) -> some View {
