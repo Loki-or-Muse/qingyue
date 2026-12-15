@@ -319,15 +319,19 @@ private struct DiscoverBooksContent: View {
                     }
                     .buttonStyle(.plain)
                     .onAppear {
-                        if display.id == shown.last?.id,
-                           railShownCount < section.books.count {
-                            railShownCount += 24
+                        if display.id == shown.last?.id {
+                            if railShownCount < section.books.count || section.hasMore {
+                                railShownCount += 24
+                            } else {
+                                model.loadMoreSection(section.id)
+                                railShownCount += 24
+                            }
                         }
                     }
                 }
             }
             .padding(.horizontal, 17)
-            if railShownCount < section.books.count {
+            if railShownCount < section.books.count || section.hasMore {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)

@@ -108,6 +108,8 @@ struct DiscoverShowcaseSection: Identifiable {
     let coverBaseURL: String?
     let coverHeaders: [String: String]
     var books: [DiscoverBookDisplay] = []
+    var page = 1
+    var hasMore = true
     var phase: DiscoverSectionPhase = .idle
     /// Short reason shown under the failed state, for on-device diagnosis.
     var errorReason: String?
@@ -729,6 +731,36 @@ final class DiscoverViewModel: ObservableObject {
             }
         }
         pumpSectionQueue()
+    }
+
+    /// 下滑分页：抓下一页追加（去重），空页停。
+    func loadMoreSection(_ id: UUID) {
+        guard let index = sections.firstIndex(where: { $0.id == id }),
+              sections[index].phase == .loaded, sections[index].hasMore,
+              let source = selectedSource else { return }
+        sections[index].phase = .loading
+        let raw = sections[index].item.raw
+        let nextPage = sections[index].page + 1
+        Task { [weak self] in
+            var displays: [DiscoverBookDisplay] = []
+            do {
+                let loaded = try await BookSourceFetcher.shared.discoverBooks(
+                    from: raw, page: nextPage, in: source)
+                displays = await Self.makeDisplays(loaded, source: source)
+            } catch {
+                displays = []
+            }
+            guard let self,
+                  let idx = self.sections.firstIndex(where: { $0.id == id }) else { return }
+            var updated = self.sections[idx]
+            let known = Set(updated.books.map(\.id))
+            let fresh = displays.filter { !known.contains($0.id) }
+            updated.books += fresh
+            updated.page = nextPage
+            updated.hasMore = !fresh.isEmpty
+            updated.phase = .loaded
+            self.sections[idx] = updated
+        }
     }
 
     /// Retry a single failed section.
