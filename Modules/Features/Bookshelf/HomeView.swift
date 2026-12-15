@@ -3203,6 +3203,9 @@ private struct ShelfCoverflowView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedID: String?
+    /// 居中封面染色：背景随居中本 paint 联动（与 Hero 同取色/缓存）。
+    @State private var paints: [UUID: HeroArtwork.Artwork] = [:]
+    @State private var selectedCoverImage: UIImage?
 
     private var books: [ReadingBook] { entries.compactMap(\.book) }
     private var selectedBook: ReadingBook? {
@@ -3233,24 +3236,75 @@ private struct ShelfCoverflowView: View {
                 if let book = selectedBook {
                     Text(book.title)
                         .font(DSFont.headline)
-                        .foregroundStyle(DSColor.textPrimary)
+                        .foregroundStyle(primaryText)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .padding(.horizontal, 40)
                     Text(book.author)
                         .font(DSFont.caption)
-                        .foregroundStyle(DSColor.textSecondary)
+                        .foregroundStyle(primaryText.opacity(0.72))
                         .lineLimit(1)
                         .padding(.top, 4)
                 }
                 Spacer(minLength: 0)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .background {
+                // 居中封面 paint 整页染色，切换交叉淡入与 Hero 同节奏。
+                (selectedPaint?.color ?? DSColor.background)
+                    .ignoresSafeArea()
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35),
+                               value: selectedPaint)
+                // 隐藏加载居中封面图供取色（同 Hero 管线）。
+                if let book = selectedBook {
+                    BookshelfCoverStyle.artwork(
+                        for: book, colorScheme: colorScheme,
+                        displaySize: CGSize(width: 200, height: 300)
+                    )
+                    .environment(\.coverImageObserver,
+                                 CoverImageBindingObserver(image: $selectedCoverImage))
+                    .opacity(0.001)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
         }
         .onAppear {
             if selectedID == nil { selectedID = books.first.map { "book:" + $0.id.uuidString } }
         }
+        .task(id: selectedBook?.id) { await computeSelectedPaint() }
+        .onChange(of: selectedCoverImage) { _, _ in
+            Task { await computeSelectedPaint() }
+        }
         .accessibilityIdentifier("home_coverflow")
+    }
+
+    private var selectedPaint: CoverTint.RGB? {
+        selectedBook.flatMap { paints[$0.id]?.paint }
+    }
+    private var primaryText: Color {
+        guard let paint = selectedPaint else { return DSColor.textPrimary }
+        return CoverTint.luminance(paint) >= 0.58
+            ? Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255) : .white
+    }
+
+    private func computeSelectedPaint() async {
+        guard let book = selectedBook, paints[book.id] == nil,
+              let cover = selectedCoverImage else { return }
+        let key = [book.id.uuidString, book.coverImagePath ?? "",
+                   book.customCoverUrl ?? "", book.coverUrl ?? "",
+                   "coverflow"].joined(separator: "|")
+        if let cached = HeroArtwork.cached(key: key) {
+            paints[book.id] = cached
+            return
+        }
+        let made = await HeroArtwork.artwork(
+            key: key, cover: cover,
+            targetSize: CGSize(width: 400, height: 600),
+            reduceTransparency: true
+        )
+        guard !Task.isCancelled else { return }
+        paints[book.id] = made
     }
 
     private func coverCell(_ book: ReadingBook, width: CGFloat, height: CGFloat) -> some View {
