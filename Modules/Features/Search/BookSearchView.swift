@@ -263,7 +263,6 @@ struct BookSearchView: View {
 
     @EnvironmentObject var bookStore: BookStore
     @StateObject private var aggregator = SearchAggregator()
-    @StateObject private var scopeStore = SearchSourceScopeStore.shared
     @ObservedObject private var sourceStore = BookSourceStore.shared
     @ObservedObject private var availability = PublicLibraryAvailability.shared
     /// 聚合設定's 搜尋來源 (search 9d), for 青空文庫, matched as you type here.
@@ -280,7 +279,6 @@ struct BookSearchView: View {
     @State private var query = ""
     @State private var errorMsg: String? = nil
     @State private var submittedQuery = ""
-    @State private var showsSourceScopeSheet = false
     @State private var showsSearchHistory = false
     @FocusState private var searchFieldFocused: Bool
     @State private var needsSearchResubmission = false
@@ -300,9 +298,10 @@ struct BookSearchView: View {
     @State private var unifiedSearch = UnifiedSearchModel()
     @AppStorage(RecentSearchQueries.storageKey) private var recentQueries = RecentSearchQueries()
 
-    /// The scope this page searches: its own session scope, else the saved one.
+    /// 搜索简化（2026-12-15 用户拍板）：导入源全搜，不再有源选择；
+    /// 只有从单个书源推入的页面保留其 session scope。
     private var activeScope: SearchSourceScope {
-        editedSessionScope ?? sessionScope ?? scopeStore.scope
+        editedSessionScope ?? sessionScope ?? .all
     }
 
     var enabledSources: [BookSource] { sourceStore.enabledSources }
@@ -368,17 +367,21 @@ struct BookSearchView: View {
             ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: 68)
-                if isAtTabRoot || !enabledSources.isEmpty {
-                    // 类型/来源两颗设置常驻占位（旧版聚焦瞬间插入顶部，
-                    // 框还在半路它们先跳出来，顺序反了）：框先上移，
-                    // 它们延迟淡入+轻微上滑跟上；占位保住结果区不跳。
-                    sourceScopeBar
-                        .opacity(isIdleCentered ? 0 : 1)
-                        .offset(y: isIdleCentered ? -8 : 0)
-                        .allowsHitTesting(!isIdleCentered)
-                        .animation(reduceMotion ? nil
-                                   : .easeInOut(duration: 0.25).delay(isIdleCentered ? 0 : 0.16),
-                                   value: isIdleCentered)
+                // 类型/来源控件已删（全源、只搜小说）：只剩搜索进度，
+                // 搜索中才出现，不占位、不抢动画顺序。
+                if isSearchInProgress {
+                    HStack {
+                        SearchProgressControl(
+                            progress: aggregator.progress,
+                            isPaused: aggregator.isPaused,
+                            onPause: { aggregator.pause() },
+                            onResume: { aggregator.resume() }
+                        )
+                        Spacer()
+                    }
+                    .padding(.horizontal, DSSpacing.lg)
+                    .padding(.vertical, DSSpacing.xs)
+                    .transition(.opacity)
                 }
                 if isIdleCentered {
                     if enabledSources.isEmpty, !offersPublicLibraries {
@@ -448,13 +451,6 @@ struct BookSearchView: View {
         .sheet(isPresented: $showsSearchHistory) {
             searchHistorySheet
         }
-        .sheet(isPresented: $showsSourceScopeSheet) {
-            SearchSourceScopeSheet(
-                enabledSources: enabledSources,
-                initialScope: activeScope,
-                onSave: applySearchSourceScope
-            )
-        }
         .task(id: showsCombinedResults ? trimmedQuery : "") {
             await shelfSearch.search(showsCombinedResults ? trimmedQuery : "", in: bookStore)
         }
@@ -488,6 +484,8 @@ struct BookSearchView: View {
             Text(errorMsg ?? "")
         }
         .onAppear {
+            // 只搜小说：类型固定为文本，不再给类型选择控件。
+            if isAtTabRoot { unifiedSearch.kindFilter = .text }
             aggregator.setResultPresentationActive(scenePhase == .active)
             if !initialQuery.isEmpty && query.isEmpty {
                 query = initialQuery
@@ -617,53 +615,10 @@ struct BookSearchView: View {
     /// the network-settings auto-pause: tap to pause the in-flight search (battery,
     /// traffic) and again to resume the sources not yet asked. Auto-pause lands in the
     /// same paused state, so the same ring resumes an automatically paused search.
-    private var sourceScopeBar: some View {
-        HStack(spacing: DSSpacing.sm) {
-            if isAtTabRoot {
-                SearchKindFilterChip(model: unifiedSearch)
-            }
-            if !enabledSources.isEmpty {
-                // A button, not a menu item: a sheet from a menu is lost on iOS 17.
-                SearchSourceScopeCapsule(
-                    title: sourceScopeSummary,
-                    isCustom: activeScope.mode == .custom,
-                    action: { showsSourceScopeSheet = true }
-                )
-            }
-            Spacer(minLength: DSSpacing.sm)
-            if isSearchInProgress {
-                SearchProgressControl(
-                    progress: aggregator.progress,
-                    isPaused: aggregator.isPaused,
-                    onPause: { aggregator.pause() },
-                    onResume: { aggregator.resume() }
-                )
-                .transition(.opacity)
-            }
-        }
-        .padding(.horizontal, DSSpacing.lg)
-        .padding(.vertical, DSSpacing.xs)
-        .animation(reduceMotion ? nil : DSAnimation.standard, value: isSearchInProgress)
-    }
-
     private var isSearchInProgress: Bool {
         aggregator.isSearching || aggregator.isPaused
     }
 
-    private var sourceScopeSummary: String {
-        switch activeScope.mode {
-        case .all:
-            return localized("全部來源配置")
-        case .custom:
-            return String(
-                format: localized("已選 %d 個來源配置"),
-                activeScope.resolvedSources(from: enabledSources).count
-            )
-        }
-    }
-
-    // MARK: Result List
-    @ViewBuilder
     private var resultList: some View {
         if #available(iOS 18.0, *) {
             modernResultList
@@ -794,18 +749,6 @@ struct BookSearchView: View {
     }
 
     // MARK: Search Logic
-    private func applySearchSourceScope(_ newScope: SearchSourceScope) {
-        guard newScope != activeScope else { return }
-        if sessionScope != nil {
-            editedSessionScope = newScope
-        } else {
-            scopeStore.save(newScope)
-        }
-        submittedQuery = ""
-        needsSearchResubmission = !trimmedQuery.isEmpty
-        aggregator.cancelAndClear()
-    }
-
     private func doSearch() {
         let q = trimmedQuery
         guard !q.isEmpty else { return }
