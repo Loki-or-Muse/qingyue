@@ -160,7 +160,7 @@ guard !sources.isEmpty else { return .failed(localized("没有可用书源"))}
 let found: OnlineBook? = await withTaskGroup(of: OnlineBook?.self) { group in
 for source in sources.prefix(12) {
 group.addTask {
-let books = (try? await BookSourceFetcher.shared.search(query: title, in: source))?? []
+let books = (try? await BookSourceFetcher.shared.search(query: title, in: source)) ?? []
 return books.first { $0.name == title} ?? books.first
 }
 }
