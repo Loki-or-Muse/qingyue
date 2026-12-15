@@ -60,6 +60,8 @@ private struct DiscoverBooksContent: View {
     @State private var pushedBook: OnlineBook?
     @State private var showSwitcher = false
     @State private var sourceQuery = ""
+    /// 常用源收藏置顶（逗号分隔 URL）。
+    @AppStorage("discover.books.pinnedSourceURLs") private var pinnedSourceURLs = ""
 
     init(source: BookSource, sources: [BookSource],
          selectedSourceURL: Binding<String>, selectedCategoryKey: Binding<String>) {
@@ -350,22 +352,16 @@ private struct DiscoverBooksContent: View {
     private var switcherSheet: some View {
         NavigationStack {
             List {
+                if !pinnedSources.isEmpty {
+                    Section(localized("常用")) {
+                        ForEach(pinnedSources, id: \.bookSourceUrl) { candidate in
+                            sourceRow(candidate)
+                        }
+                    }
+                }
                 Section(localized("书源")) {
                     ForEach(filteredSources, id: \.bookSourceUrl) { candidate in
-                        Button {
-                            selectedCategoryKey = ""
-                            selectedSourceURL = candidate.bookSourceUrl
-                            showSwitcher = false
-                        } label: {
-                            HStack {
-                                Text(candidate.bookSourceName)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                if candidate.bookSourceUrl == source.bookSourceUrl {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
+                        sourceRow(candidate)
                     }
                 }
                 if !model.sections.isEmpty {
@@ -394,6 +390,58 @@ private struct DiscoverBooksContent: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private var pinnedURLs: [String] {
+        pinnedSourceURLs.split(separator: ",").map(String.init)
+    }
+    private var pinnedSources: [BookSource] {
+        pinnedURLs.compactMap { url in sources.first { $0.bookSourceUrl == url } }
+    }
+
+    private func sourceRow(_ candidate: BookSource) -> some View {
+        Button {
+            selectedCategoryKey = ""
+            selectedSourceURL = candidate.bookSourceUrl
+            showSwitcher = false
+        } label: {
+            HStack {
+                Text(candidate.bookSourceName)
+                    .foregroundStyle(.primary)
+                Spacer()
+                if candidate.bookSourceUrl == source.bookSourceUrl {
+                    Image(systemName: "checkmark")
+                }
+            }
+        }
+        .swipeActions(edge: .leading) {
+            let pinned = pinnedURLs.contains(candidate.bookSourceUrl)
+            Button {
+                togglePin(candidate)
+            } label: {
+                Label(localized(pinned ? "取消置顶" : "置顶"),
+                      systemImage: pinned ? "pin.slash" : "pin")
+            }
+            .tint(.orange)
+        }
+        .contextMenu {
+            Button {
+                togglePin(candidate)
+            } label: {
+                Label(localized(pinnedURLs.contains(candidate.bookSourceUrl) ? "取消置顶" : "置顶常用"),
+                      systemImage: "pin")
+            }
+        }
+    }
+
+    private func togglePin(_ candidate: BookSource) {
+        var urls = pinnedURLs
+        if let index = urls.firstIndex(of: candidate.bookSourceUrl) {
+            urls.remove(at: index)
+        } else {
+            urls.insert(candidate.bookSourceUrl, at: 0)
+        }
+        pinnedSourceURLs = urls.joined(separator: ",")
     }
 
     private var filteredSources: [BookSource] {
