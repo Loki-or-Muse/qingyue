@@ -3,6 +3,7 @@ import Combine
 import CryptoKit
 import Foundation
 import os
+import Security
 import UIKit
 
 /// Diagnostic log for backup/restore. Watch on device via Console.app
@@ -118,6 +119,17 @@ enum ICloudSignInSyncAction: Equatable {
 final class ICloudSyncManager: ObservableObject {
     static let shared = ICloudSyncManager()
     nonisolated static let containerIdentifier = "iCloud.com.zhangruilin.yuedureader"
+
+    /// Sideloaded builds are re-signed without the iCloud container entitlement;
+    /// creating a CKContainer then traps at launch. Only touch CloudKit when the
+    /// entitlement is actually present in the running signature.
+    nonisolated static var hasCloudKitEntitlement: Bool {
+        guard let task = SecTaskCreateFromSelf(nil),
+              let value = SecTaskCopyValueForEntitlement(
+                  task, "com.apple.developer.icloud-container-identifiers" as CFString, nil)
+        else { return false }
+        return (value as? [String])?.contains(containerIdentifier) ?? false
+    }
 
     @Published private(set) var isSyncing = false
     @Published private(set) var accountStatus: CKAccountStatus = .couldNotDetermine
@@ -303,8 +315,8 @@ final class ICloudSyncManager: ObservableObject {
         static let updatedAt = "updatedAt"
     }
 
-    private let container: CKContainer
-    private let database: CKDatabase
+    private let container: CKContainer?
+    private let database: CKDatabase?
 
     nonisolated private static var deviceId: String {
         if let id = UserDefaults.standard.string(forKey: deviceIdKey) { return id }
@@ -313,9 +325,11 @@ final class ICloudSyncManager: ObservableObject {
         return id
     }
 
-    private init(container: CKContainer = CKContainer(identifier: ICloudSyncManager.containerIdentifier)) {
-        self.container = container
-        database = container.privateCloudDatabase
+    private init(container: CKContainer? = nil) {
+        let resolved = container ?? (Self.hasCloudKitEntitlement
+            ? CKContainer(identifier: Self.containerIdentifier) : nil)
+        self.container = resolved
+        database = resolved?.privateCloudDatabase
         lastSyncDate = UserDefaults.standard.object(forKey: Self.lastSyncKey) as? Date
     }
 
@@ -1871,7 +1885,8 @@ final class ICloudSyncManager: ObservableObject {
     }
 
     nonisolated private func fetchAccountStatus() async -> CKAccountStatus {
-        await withCheckedContinuation { continuation in
+        guard let container else { return .couldNotDetermine }
+        return await withCheckedContinuation { continuation in
             container.accountStatus { status, _ in
                 continuation.resume(returning: status)
             }
@@ -2249,7 +2264,8 @@ final class ICloudSyncManager: ObservableObject {
     }
 
     nonisolated private func fetchRecord(_ recordID: CKRecord.ID) async throws -> CKRecord {
-        try await withCheckedThrowingContinuation { continuation in
+        guard let database else { throw ICloudSyncError.accountUnavailable(.couldNotDetermine) }
+        return try await withCheckedThrowingContinuation { continuation in
             database.fetch(withRecordID: recordID) { record, error in
                 if let error {
                     continuation.resume(throwing: error)
@@ -2285,7 +2301,8 @@ final class ICloudSyncManager: ObservableObject {
 
     /// A record with its change tag and none of its fields; nil when there is no such record.
     nonisolated private func fetchRecordWithoutFields(_ recordID: CKRecord.ID) async throws -> CKRecord? {
-        try await withCheckedThrowingContinuation { continuation in
+        guard let database else { throw ICloudSyncError.accountUnavailable(.couldNotDetermine) }
+        return try await withCheckedThrowingContinuation { continuation in
             let operation = CKFetchRecordsOperation(recordIDs: [recordID])
             operation.desiredKeys = []
             // Both blocks run on the operation's own serial queue: the record's result
@@ -2322,7 +2339,8 @@ final class ICloudSyncManager: ObservableObject {
     }
 
     nonisolated private func deleteRecord(_ recordID: CKRecord.ID) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        guard let database else { throw ICloudSyncError.accountUnavailable(.couldNotDetermine) }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             database.delete(withRecordID: recordID) { _, error in
                 if let error {
                     continuation.resume(throwing: error)
@@ -2334,7 +2352,8 @@ final class ICloudSyncManager: ObservableObject {
     }
 
     nonisolated private func saveRecord(_ record: CKRecord) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        guard let database else { throw ICloudSyncError.accountUnavailable(.couldNotDetermine) }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             database.save(record) { _, error in
                 if let error {
                     continuation.resume(throwing: error)
