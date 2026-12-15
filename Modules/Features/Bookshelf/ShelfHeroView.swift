@@ -404,6 +404,32 @@ private struct HeroBackdropParallaxBody<Content: View>: View {
     }
 }
 
+
+/// 顶部模糊联动缩放：独立层、同系数（1 + 下拉量/图高）锚顶缩放；
+/// 上滑不视差（模糊只罩状态栏区，钉顶）。
+private struct HeroBlurLinkedScale: ViewModifier {
+    var state: ShelfHeroScrollState?
+    let height: CGFloat
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let state {
+            HeroBlurLinkedScaleBody(state: state, height: height) { content }
+        } else {
+            content
+        }
+    }
+}
+
+private struct HeroBlurLinkedScaleBody<Content: View>: View {
+    @ObservedObject var state: ShelfHeroScrollState
+    let height: CGFloat
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        content()
+            .scaleEffect(1 + max(0, -state.offset) / max(height, 1), anchor: .top)
+    }
+}
+
 /// 顶部模糊钉顶：下拉时抵消内容下移，与 backdrop 顶边对齐。
 private struct HeroTopPin: ViewModifier {
     var state: ShelfHeroScrollState?
@@ -473,7 +499,10 @@ struct ShelfHeroBackdrop: View {
                 .frame(width: width, height: height)
                 .clipped()
                 .modifier(HeroBackdropParallax(state: scrollState, height: height))
+                // 模糊独立层：不进图的 clipped/parallax，但下拉时与图同系数
+                // 锚顶联动缩放，渐溶带随图一起长，交界不断层。
                 topBlur
+                    .modifier(HeroBlurLinkedScale(state: scrollState, height: height))
             }
             .frame(width: width, height: height)
             .id(book?.id)
