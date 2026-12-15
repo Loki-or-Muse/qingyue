@@ -142,7 +142,7 @@ private struct DiscoverBooksContent: View {
                 if let paint { paint.color.ignoresSafeArea() }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: paint)
-            .refreshable { model.reload(forceRefresh: true) }
+            // 下拉只做 Hero 伸缩，不刷新（用户 2026-12-16）。
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { switcherMenu }
