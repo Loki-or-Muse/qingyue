@@ -3265,15 +3265,16 @@ private struct ShelfCoverflowView: View {
                             scrollProxy.scrollTo("coverflow-grid", anchor: .top)
                         }
                     } label: {
-                        Label(localized("全部书架"), systemImage: "chevron.down")
-                            .font(DSFont.caption.weight(.semibold))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(primaryText)
-                            .padding(.horizontal, 16)
-                            .frame(height: 34)
-                            .background(primaryText.opacity(0.14), in: Capsule())
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay { Circle().strokeBorder(primaryText.opacity(0.18), lineWidth: 1) }
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 14)
+                    .accessibilityLabel(localized("全部书架"))
                     Spacer(minLength: 0)
                 }
               }
@@ -3289,12 +3290,12 @@ private struct ShelfCoverflowView: View {
                             scrollProxy.scrollTo("coverflow-top", anchor: .top)
                         }
                     } label: {
-                        Label(localized("继续阅读"), systemImage: "chevron.up")
-                            .font(DSFont.caption.weight(.semibold))
+                        Image(systemName: "chevron.up")
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(primaryText)
-                            .padding(.horizontal, 16)
-                            .frame(height: 34)
-                            .background(primaryText.opacity(0.14), in: Capsule())
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay { Circle().strokeBorder(primaryText.opacity(0.18), lineWidth: 1) }
                     }
                     .buttonStyle(.plain)
                 }
