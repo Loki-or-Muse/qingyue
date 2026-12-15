@@ -14,11 +14,25 @@ import UIKit
 // offset 插值相邻两本 paint。iOS 17 的 onScrollGeometryChange 守卫与外层
 // 纵向滚动合并一起做；本版先「选中即换色」，不写半成品插值。
 
+/// Hero 纵向滚动偏移（映匣 DiscoverBackdrop 同款）：封面以 0.78 倍速跟随
+/// 页面上滑（相对内容 +0.22 视差）、过 45% 高度后渐隐溶入 paint、下拉时
+/// 锚定顶边拉伸。只有封面层观察它，滚动不重绘整页。
+@MainActor
+final class ShelfHeroScrollState: ObservableObject {
+    @Published private(set) var offset: CGFloat = 0
+    func update(offset: CGFloat, heroHeight: CGFloat) {
+        // 过 Hero 底边后停住，网格滚动不再驱动封面（映匣同款截断）。
+        let clamped = min(max(offset, -220), heroHeight)
+        if clamped != self.offset { self.offset = clamped }
+    }
+}
+
 /// 书架 Hero 轮播：横向分页滑最近在读的几本（调用方最多传 5 本）。
 struct ShelfHeroView: View {
     let books: [ReadingBook]
     /// Hero 区高度（约 2/3 屏），由调用方按可用空间给，折叠动画也归调用方。
     let height: CGFloat
+    var scrollState: ShelfHeroScrollState? = nil
     /// 点「继续读」：调用方调 HomeView.openBook，本视图不自己开书。
     var onContinue: (ReadingBook) -> Void
     /// 当前选中书与其素材（paint / 明暗）变化时报给父视图做整页染色；
@@ -41,6 +55,7 @@ struct ShelfHeroView: View {
                     ShelfHeroPage(
                         book: book,
                         height: height,
+                        scrollState: scrollState,
                         artwork: artworks[book.id],
                         onArtworkReady: { artwork in
                             artworks[book.id] = artwork
@@ -63,7 +78,7 @@ struct ShelfHeroView: View {
         .overlay(alignment: .bottom) {
             if books.count > 1 {
                 pageDots
-                    .padding(.bottom, DSSpacing.md)
+                    .padding(.bottom, 8)
             }
         }
         .onAppear {
@@ -93,7 +108,7 @@ struct ShelfHeroView: View {
     private var pageDots: some View {
         let isLight = selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? false
         let dotColor = isLight ? ShelfHeroStyle.darkText : Color.white
-        return HStack(spacing: DSSpacing.sm) {
+        return HStack(spacing: 0) {
             ForEach(books) { book in
                 let isSelected = book.id == selectedBook?.id
                 Button {
@@ -102,10 +117,9 @@ struct ShelfHeroView: View {
                     }
                 } label: {
                     Circle()
-                        .fill(dotColor.opacity(isSelected ? 0.95 : 0.35))
-                        .frame(width: isSelected ? 8 : 6, height: isSelected ? 8 : 6)
-                        // 圆点本身小，可点区撑到 24pt（不抢横滑手势的折中）。
-                        .frame(width: 24, height: 24)
+                        .fill(dotColor.opacity(isSelected ? 1 : 0.3))
+                        .frame(width: 7, height: 7)
+                        .frame(width: 18, height: 24)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -125,6 +139,7 @@ struct ShelfHeroView: View {
 private struct ShelfHeroPage: View {
     let book: ReadingBook
     let height: CGFloat
+    var scrollState: ShelfHeroScrollState? = nil
     let artwork: HeroArtwork.Artwork?
     var onArtworkReady: (HeroArtwork.Artwork) -> Void
     var onContinue: () -> Void
@@ -148,20 +163,33 @@ private struct ShelfHeroPage: View {
                 // 本页自己的 paint 底：横滑时每页带自己的色，整页底由父视图
                 // 按选中本染，两者在选中页上同色、无缝。
                 paint.color
-                coverLayer(size: size)
-                // 顶部渐变罩：封面顶穿到状态栏后，标题/按钮/状态栏浮在封面
-                // 上，罩一层同明暗的渐变保可读，向下溶入封面不留色带边。
+                if let scrollState {
+                    ParallaxCover(state: scrollState, height: height) { coverLayer(size: size) }
+                } else {
+                    coverLayer(size: size)
+                }
+                // 顶部模糊（用户 2026-12-15）：状态栏/按钮区封面渐变模糊，
+                // 向下溶回清晰封面，不留色带边；再罩一层同明暗渐变保可读。
                 VStack(spacing: 0) {
-                    LinearGradient(
-                        colors: [
-                            (isLightPage ? Color.white : Color.black).opacity(0.38),
-                            (isLightPage ? Color.white : Color.black).opacity(0),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                    .frame(height: 170)
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .frame(height: 150)
+                        .mask {
+                            LinearGradient(colors: [.black, .black.opacity(0)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
+                        .overlay {
+                            LinearGradient(
+                                colors: [
+                                    (isLightPage ? Color.white : Color.black).opacity(0.30),
+                                    (isLightPage ? Color.white : Color.black).opacity(0),
+                                ],
+                                startPoint: .top, endPoint: .bottom
+                            )
+                        }
                     Spacer(minLength: 0)
                 }
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 content
             }
@@ -217,76 +245,63 @@ private struct ShelfHeroPage: View {
         }
     }
 
+    /// 映匣版式：居中书名（收至 27pt、两行、长名自动缩小）→ 作者 · 已读%
+    /// 一行小字 → 短胶囊继续按钮（进度环在钮内）。底部留圆点区。
     private var content: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.sm) {
-            if !book.author.isEmpty {
-                Text(book.author)
-                    .font(DSFont.subheadline)
-                    .foregroundStyle(secondaryText)
-                    .lineLimit(1)
-            }
-            // 书名字标：系统衬线大字（规范二：28–34pt semibold，扣字不强求）。
+        VStack(spacing: 0) {
             Text(book.title)
-                .font(DSFont.fixed(size: 32, weight: .semibold, design: .serif))
+                .font(DSFont.fixed(size: 27, weight: .bold))
                 .foregroundStyle(primaryText)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            progressLine
-                .padding(.top, DSSpacing.xs)
-            continueButton
-                .padding(.top, DSSpacing.md)
-        }
-        .padding(.horizontal, 20)
-        // 底部留出圆点区（圆点高 24 + 下边距 12），按钮不与圆点打架。
-        .padding(.bottom, 48)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// 进度一行：已读% + 细进度条。百分比写法与书架行一致（Int 截断，
-    /// ≥99% 显示已读完）；无当前章节名字段，1.0 只写百分比（方案一）。
-    private var progressLine: some View {
-        HStack(spacing: DSSpacing.md) {
-            Text(book.currentPosition >= 0.99
-                 ? localized("已读完")
-                 : localized("已读") + " \(Int(book.currentPosition * 100))%")
-                .font(DSFont.footnote)
-                .monospacedDigit()
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+                .frame(width: 320)
+            Text(subtitleLine)
+                .font(DSFont.fixed(size: 14))
                 .foregroundStyle(secondaryText)
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(primaryText.opacity(0.25))
-                    Capsule()
-                        .fill(primaryText.opacity(0.9))
-                        .frame(width: proxy.size.width
-                               * min(max(book.currentPosition, 0), 1))
-                }
-            }
-            .frame(height: 3)
-            .accessibilityHidden(true)
+                .lineLimit(1)
+                .padding(.top, 12)
+            continueButton
+                .padding(.top, 18)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(book.currentPosition >= 0.99
-                            ? localized("已读完")
-                            : localized("已读") + " \(Int(book.currentPosition * 100))%")
+        .padding(.horizontal, 24)
+        .padding(.bottom, 44)
+        .frame(maxWidth: .infinity)
     }
 
-    /// 继续读大胶囊（规范五：一屏一个主动作，高约 56，浅色底深字；
-    /// 浅色 paint 页反转为深底白字保对比）。
+    private var subtitleLine: String {
+        let progress = book.currentPosition >= 0.99
+            ? localized("已读完")
+            : localized("已读") + " \(Int(book.currentPosition * 100))%"
+        return [book.author, progress].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// 继续读短胶囊（映匣 Resume 同款）：居中、只包住文字，进度环在钮内
+    /// 代替进度条；深色页白底深字，浅色页反转保对比。
     private var continueButton: some View {
         Button(action: onContinue) {
-            HStack(spacing: DSSpacing.sm) {
-                Image(systemName: "book.pages")
+            HStack(spacing: 8) {
+                let ink = isLightPage ? Color.white : ShelfHeroStyle.darkText
+                ZStack {
+                    Circle().stroke(ink.opacity(0.25), lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: min(1, max(0.03, book.currentPosition)))
+                        .stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 16, height: 16)
                 Text(localized("继续读"))
             }
             .font(DSFont.headline)
             .foregroundStyle(isLightPage ? Color.white : ShelfHeroStyle.darkText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 56)
+            .padding(.horizontal, 26)
+            .frame(height: 50)
             .background(isLightPage ? ShelfHeroStyle.darkText : Color.white,
                         in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(localized("继续读") + "《\(book.title)》")
+        .accessibilityValue(subtitleLine)
     }
 
     private struct ArtworkTaskID: Hashable {
@@ -319,6 +334,23 @@ private struct ShelfHeroPage: View {
         )
         guard !Task.isCancelled else { return }
         onArtworkReady(made)
+    }
+}
+
+/// 封面视差层：只观察滚动偏移（映匣 DiscoverBackdrop 参数）——上滑时封面
+/// 以 0.78 倍速跟随、过 45% 高度渐隐；下拉锚顶拉伸、顶边钉住。
+private struct ParallaxCover<Content: View>: View {
+    @ObservedObject var state: ShelfHeroScrollState
+    let height: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let offset = state.offset
+        content()
+            .scaleEffect(offset < 0 ? 1 + (-offset) / max(height, 1) : 1, anchor: .top)
+            .offset(y: offset < 0 ? offset : offset * 0.22)
+            .opacity(offset <= 0 ? 1
+                     : max(0, 1 - max(0, offset - height * 0.45) / (height * 0.55)))
     }
 }
 

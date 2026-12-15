@@ -31,8 +31,8 @@ extension View {
     /// back buttons read it.
     ///
     /// Only the tab roots use this; every other page and sheet is `.inline`.
-    func rootTabTitle(_ title: String, onScroll behavior: RootTabBarScrollBehavior, titleColor: Color? = nil) -> some View {
-        modifier(RootTabTitleModifier(title: title, behavior: behavior, titleColor: titleColor))
+    func rootTabTitle(_ title: String, onScroll behavior: RootTabBarScrollBehavior, titleColor: Color? = nil, showsTitle: Bool = true) -> some View {
+        modifier(RootTabTitleModifier(title: title, behavior: behavior, titleColor: titleColor, showsTitle: showsTitle))
     }
 
     /// Marks what a tab root scrolls, for its title's fade to follow: put it on a view
@@ -147,6 +147,8 @@ private struct RootTabTitleModifier: ViewModifier {
     let behavior: RootTabBarScrollBehavior
     /// 浮在封面/染色背景上的标题色（青阅书架 Hero 顶穿）；nil 走系统字色。
     var titleColor: Color? = nil
+    /// 青阅 1.0: 底栏已写明去向，书架/搜索不再显示大标题（仍设 navigationTitle 供返回键与无障碍）。
+    var showsTitle = true
 
     /// Held, not observed: the title alone redraws as the fade changes.
     @State private var titleFade = RootTabTitleFade()
@@ -167,6 +169,7 @@ private struct RootTabTitleModifier: ViewModifier {
             .toolbarTitleDisplayMode(.inline)
             .modifier(BarTitleHidden())
             .toolbar {
+                if showsTitle {
                 #if compiler(>=6.2)
                 if #available(iOS 26.0, *) {
                     // Otherwise the title sits in a glass capsule, like a button.
@@ -178,6 +181,7 @@ private struct RootTabTitleModifier: ViewModifier {
                 #else
                 ToolbarItem(placement: .topBarLeading) { RootTabTitleText(title: title, fade: fade, titleColor: titleColor) }
                 #endif
+                }
             }
             .modifier(BarMinimization(minimizes: behavior == .minimizesBar))
     }

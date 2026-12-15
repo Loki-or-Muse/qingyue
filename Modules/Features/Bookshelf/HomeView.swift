@@ -291,6 +291,8 @@ struct HomeView: View {
     @State private var heroBook: ReadingBook?
     @State private var heroArtwork: HeroArtwork.Artwork?
     @State private var heroCollapsed = false
+    /// Hero 封面视差偏移（映匣 backdrop 同款）：只被封面层观察，滚动不重绘整页。
+    @StateObject private var heroScroll = ShelfHeroScrollState()
 
     /// Hero 轮播池：继续阅读里最近打开的前 5 本。没打开过书时为空，Hero 不出现。
     private var heroBooks: [ReadingBook] {
@@ -683,7 +685,7 @@ struct HomeView: View {
             .ignoresSafeArea(.container, edges: heroTopBleed ? .top : [])
             .themedAppSurface(for: .bookshelf)
             .animation(DSAnimation.standard, value: store.books.isEmpty)
-            .rootTabTitle(localized("書架"), onScroll: .fadesTitle, titleColor: heroChromeColor)
+            .rootTabTitle(localized("書架"), onScroll: .fadesTitle, titleColor: heroChromeColor, showsTitle: false)
             .toolbarColorScheme(heroBarScheme, for: .navigationBar)
             .toolbar { shelfToolbar(addsBooks: true) }
             // In edit mode, hide the app tab bar so the contextual .bottomBar (delete / group / share)
@@ -1404,6 +1406,7 @@ struct HomeView: View {
                     books: heroBooks,
                     // 顶穿安全区后加高标题区那截，封面顶到状态栏、底部位置不变。
                     height: heroHeight + heroBleedInset,
+                    scrollState: heroScroll,
                     onContinue: { book in openBook(book, from: page, tapped: nil) },
                     onSelectionChange: { book, artwork in
                         heroBook = book
@@ -1471,7 +1474,9 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, gridHorizontalInset)
-            .padding(.vertical, DSSpacing.md)
+            .padding(.top, DSSpacing.md)
+            // 浮动玻璃底栏遮挡末行：留出底栏高度再加余量，末行可完整滚出。
+            .padding(.bottom, 110)
           }
           .background {
             // The page in view measures its scroll for the title's fade; a group's page
@@ -1509,6 +1514,7 @@ struct HomeView: View {
         .animation(reduceMotion ? nil : DSAnimation.standard, value: heroCollapsed)
         .onPreferenceChange(HeroScrollOffsetKey.self) { minY in
             guard showsHero else { return }
+            heroScroll.update(offset: -minY, heroHeight: heroHeight + heroBleedInset)
             let collapsed = minY < -(heroHeight + heroBleedInset) * 0.55
             if collapsed != heroCollapsed { heroCollapsed = collapsed }
         }

@@ -135,7 +135,7 @@ private struct SearchPageTitle: ViewModifier {
 
     func body(content: Content) -> some View {
         if isTabRoot {
-            content.rootTabTitle(localized("搜索"), onScroll: .minimizesBar)
+            content.rootTabTitle(localized("搜索"), onScroll: .minimizesBar, showsTitle: false)
         } else {
             content
                 .navigationTitle(localized("搜索"))
