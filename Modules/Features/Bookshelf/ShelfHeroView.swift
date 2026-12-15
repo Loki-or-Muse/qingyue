@@ -117,7 +117,7 @@ struct ShelfHeroView: View {
         let book = selectedBook
         let artwork = book.flatMap { artworks[$0.id] }
         ZStack(alignment: .top) {
-            (artwork?.paint ?? CoverTint.placeholder).color
+            (artwork?.paint ?? CoverTint.RGB(red: 0.93, green: 0.95, blue: 0.94)).color // 素材未就绪用素白，不用深灰占位（莫名变黑）
             if let baked = artwork?.bakedImage {
                 Image(uiImage: baked)
                     .resizable()
@@ -148,7 +148,7 @@ struct ShelfHeroView: View {
     /// 上段实糊、下段渐溶。单层挂在 pager 之外（旧版每页一份，横滑重影）；
     /// 下拉时与 backdrop 一起钉顶，不随内容下移出边。
     private var topBlur: some View {
-        let isLight = selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? false
+        let isLight = selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? true
         return VStack(spacing: 0) {
             Rectangle()
                 .fill(.ultraThinMaterial)
@@ -184,7 +184,7 @@ struct ShelfHeroView: View {
     /// 自绘圆点：颜色随当前 paint 明暗；点按切页，也是横滑与分组 pager
     /// 手势打架时的备选切页方式（方案五·2，真机验证后定）。
     private var pageDots: some View {
-        let isLight = selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? false
+        let isLight = selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? true
         let dotColor = isLight ? ShelfHeroStyle.darkText : Color.white
         return HStack(spacing: 0) {
             ForEach(books) { book in
@@ -227,7 +227,7 @@ private struct ShelfHeroPage: View {
     /// 封面管线回报的当前封面图（自有/默认/生成封面都走这一条）。
     @State private var coverImage: UIImage?
 
-    private var isLightPage: Bool { artwork?.isLightPage ?? false }
+    private var isLightPage: Bool { artwork?.isLightPage ?? true }
     private var primaryText: Color { isLightPage ? ShelfHeroStyle.darkText : .white }
     private var secondaryText: Color { primaryText.opacity(0.75) }
 

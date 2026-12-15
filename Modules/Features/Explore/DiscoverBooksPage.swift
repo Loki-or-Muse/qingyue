@@ -88,7 +88,7 @@ private struct DiscoverBooksContent: View {
     }
 
     private var isLightPage: Bool {
-        selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? false
+        selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? true
     }
 
     var body: some View {
@@ -172,7 +172,7 @@ private struct DiscoverBooksContent: View {
         let display = selectedBook
         let artwork = display.flatMap { artworks[$0.id] }
         ZStack(alignment: .top) {
-            (artwork?.paint ?? CoverTint.placeholder).color
+            (artwork?.paint ?? CoverTint.RGB(red: 0.93, green: 0.95, blue: 0.94)).color
             if let baked = artwork?.bakedImage {
                 Image(uiImage: baked)
                     .resizable()
@@ -249,7 +249,7 @@ private struct DiscoverBooksContent: View {
     }
 
     private func isLightPageFor(_ display: DiscoverBookDisplay) -> Bool {
-        artworks[display.id]?.isLightPage ?? false
+        artworks[display.id]?.isLightPage ?? true
     }
 
     private var dots: some View {

@@ -327,14 +327,14 @@ struct HomeView: View {
     /// 其余时候 nil 走系统字色。素材未就绪先按深色页白字（占位灰同理）。
     private var heroChromeColor: Color? {
         guard heroTopBleed, selectedGroup.isEmpty else { return nil }
-        let isLight = heroArtwork?.isLightPage ?? false
+        let isLight = heroArtwork?.isLightPage ?? true
         return isLight ? Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255) : .white
     }
 
     /// 状态栏/导航栏明暗随 paint：深色页白字状态栏，浅色页黑字。
     private var heroBarScheme: ColorScheme? {
         guard heroTopBleed, selectedGroup.isEmpty else { return nil }
-        return (heroArtwork?.isLightPage ?? false) ? .light : .dark
+        return (heroArtwork?.isLightPage ?? true) ? .light : .dark
     }
 
     /// 续读条用的当前本：从 store 取最新记录，读完回来进度不 stale。
@@ -1410,7 +1410,8 @@ struct HomeView: View {
                     onContinue: { book in openBook(book, from: page, tapped: nil) },
                     onSelectionChange: { book, artwork in
                         heroBook = book
-                        if let artwork { heroArtwork = artwork }
+                        // 不保留上一本 paint：素材未就绪时残留深色就是莫名变黑。
+                        heroArtwork = artwork
                     }
                 )
                 .disabled(isSelecting)
@@ -1477,6 +1478,11 @@ struct HomeView: View {
             .padding(.top, DSSpacing.md)
             // 浮动玻璃底栏遮挡末行：留出底栏高度再加余量，末行可完整滚出。
             .padding(.bottom, 110)
+            // 书架页做长可下滑：书少时 Hero+网格也超出一屏，
+            // Hero 下接网格完整滚动（2026-12-15 用户要求）。
+            if showsHero {
+                Color.clear.frame(height: 320)
+            }
           }
           .background {
             // The page in view measures its scroll for the title's fade; a group's page
