@@ -3225,6 +3225,7 @@ private struct ShelfCoverflowView: View {
         GeometryReader { proxy in
             let coverWidth = min(proxy.size.width * 0.52, 260)
             let coverHeight = coverWidth * 1.5
+            ScrollViewReader { scrollProxy in
             ScrollView {
             VStack(spacing: 0) {
                 Spacer(minLength: 24)
@@ -3255,6 +3256,21 @@ private struct ShelfCoverflowView: View {
                         .foregroundStyle(primaryText.opacity(0.72))
                         .lineLimit(1)
                         .padding(.top, 4)
+                    // 全部书架：点后自动下滑到网格新页，上滑返回 Coverflow。
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) {
+                            scrollProxy.scrollTo("coverflow-grid", anchor: .top)
+                        }
+                    } label: {
+                        Label(localized("全部书架"), systemImage: "chevron.down")
+                            .font(DSFont.caption.weight(.semibold))
+                            .foregroundStyle(primaryText)
+                            .padding(.horizontal, 16)
+                            .frame(height: 34)
+                            .background(primaryText.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 14)
                 }
                 // 正下方全部书架网格：三列，点开同样封面放大过渡。
                 LazyVGrid(
@@ -3268,10 +3284,12 @@ private struct ShelfCoverflowView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 28)
                 .padding(.bottom, 110)
+                .id("coverflow-grid")
             }
             .frame(width: proxy.size.width)
             }
             .scrollBounceBehavior(.always, axes: .vertical)
+            }
             .background {
                 // 居中封面 paint 整页染色，切换交叉淡入与 Hero 同节奏。
                 (selectedPaint?.color ?? DSColor.background)
