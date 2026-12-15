@@ -360,7 +360,7 @@ struct BookSearchView: View {
         let windowTop = UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.top }
             .max() ?? 0
-        return UIScreen.main.bounds.height / 2 - (windowTop + 44) - 38
+        return UIScreen.main.bounds.height * 0.30 - (windowTop + 44) - 38
     }
 
     var body: some View {
@@ -369,7 +369,7 @@ struct BookSearchView: View {
             // 聚焦/输入/出结果都不移动——没有位移动画就没有跳动。
             // 类型/范围藏在框下方展开里，默认收起。
             VStack(spacing: 0) {
-                Color.clear.frame(height: max(idleSearchOffset, 0))
+                Color.clear.frame(height: isIdleCentered ? max(idleSearchOffset, 0) : 12)
                 searchBarRow
                 filterToggle
                 if filtersExpanded {
@@ -418,6 +418,7 @@ struct BookSearchView: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: filtersExpanded)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: isIdleCentered)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // 键盘弹起不改布局高度，居中框纹丝不动。
             .ignoresSafeArea(.keyboard, edges: .bottom)
