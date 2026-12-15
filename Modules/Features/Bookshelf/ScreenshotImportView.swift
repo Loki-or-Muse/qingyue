@@ -20,7 +20,7 @@ struct Candidate: Identifiable {
 let id = UUID()
 var title: String
 var selected = true
-var status: Status =.pending
+var status: Status = .pending
 enum Status: Equatable {
 case pending, searching, added(String), failed(String)
 }
@@ -30,8 +30,8 @@ var body: some View {
 NavigationStack {
 List {
 Section {
-PhotosPicker(selection: $pickerItem, matching:.images) {
-Label(image == nil? localized("选择截图"): localized("换一张截图"),
+PhotosPicker(selection: $pickerItem, matching: .images) {
+Label(image == nil  ? localized("选择截图") : localized("换一张截图"),
 systemImage: "photo.on.rectangle")
 }
 if let image {
@@ -45,7 +45,7 @@ if isRecognizing {
 HStack { ProgressView(); Text(localized("识别中…"))}
 }
 }
-if!candidates.isEmpty {
+if !candidates.isEmpty {
 Section(header: Text(String(format: localized("识别到 %d 本"), candidates.count))) {
 ForEach($candidates) { $candidate in
 HStack(spacing: 12) {
@@ -74,10 +74,10 @@ ToolbarItem(placement:.cancellationAction) {
 Button(localized("关闭")) { dismiss()}
 }
 ToolbarItem(placement:.confirmationAction) {
-Button(isImporting? localized("导入中…"): localized("批量加书架")) {
+Button(isImporting ? localized("导入中…") : localized("批量加书架")) {
 Task { await importSelected()}
 }
-.disabled(isImporting ||!candidates.contains { $0.selected})
+.disabled(isImporting || !candidates.contains { $0.selected})
 }
 }
 .onChange(of: pickerItem) { _, item in
@@ -93,7 +93,7 @@ case.pending: EmptyView()
 case.searching:
 Text(localized("搜索中…")).font(DSFont.caption).foregroundStyle(DSColor.textSecondary)
 case.added(let author):
-Text(localized("已加书架") + (author.isEmpty? "": " · \(author)"))
+Text(localized("已加书架") + (author.isEmpty ? "" : " · \(author)"))
 .font(DSFont.caption).foregroundStyle(.green)
 case.failed(let reason):
 Text(reason).font(DSFont.caption).foregroundStyle(.orange)
@@ -116,7 +116,7 @@ static func recognizeTitles(in image: UIImage) async -> [String] {
 guard let cgImage = image.cgImage else { return []}
 let lines: [String] = await Task.detached(priority:.userInitiated) {
 let request = VNRecognizeTextRequest()
-request.recognitionLevel =.accurate
+request.recognitionLevel = .accurate
 request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
 request.usesLanguageCorrection = true
 let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
@@ -149,20 +149,20 @@ defer { isImporting = false}
 let sources = BookSourceStore.shared.enabledSources
 for index in candidates.indices where candidates[index].selected {
 let title = candidates[index].title.trimmingCharacters(in:.whitespaces)
-guard!title.isEmpty else { continue}
-candidates[index].status =.searching
+guard !title.isEmpty else { continue}
+candidates[index].status = .searching
 candidates[index].status = await importOne(title: title, sources: sources)
 }
 }
 
 private func importOne(title: String, sources: [BookSource]) async -> Candidate.Status {
-guard!sources.isEmpty else { return.failed(localized("没有可用书源"))}
+guard !sources.isEmpty else { return .failed(localized("没有可用书源"))}
 // 并发搜前 12 个源，精确书名命中即用；否则取第一个结果。
 let found: OnlineBook? = await withTaskGroup(of: OnlineBook?.self) { group in
 for source in sources.prefix(12) {
 group.addTask {
 let books = (try? await BookSourceFetcher.shared.search(query: title, in: source))?? []
-return books.first { $0.name == title}?? books.first
+return books.first { $0.name == title} ?? books.first
 }
 }
 var fallback: OnlineBook?
@@ -175,20 +175,20 @@ return fallback
 }
 guard let book = found,
 let source = sources.first(where: { $0.id == book.sourceId}) else {
-return.failed(localized("没搜到"))
+return .failed(localized("没搜到"))
 }
 do {
 let chapters = try await BookSourceFetcher.shared.fetchTOC(
-tocUrl: book.tocUrl.isEmpty? book.bookUrl: book.tocUrl,
+tocUrl: book.tocUrl.isEmpty ? book.bookUrl : book.tocUrl,
 source: source, runtimeVariables: book.runtimeVariables)
-guard!chapters.isEmpty else { return.failed(localized("目录为空"))}
+guard !chapters.isEmpty else { return .failed(localized("目录为空"))}
 store.addOnlineBook(
 name: book.name, author: book.author, sourceId: book.sourceId,
 bookInfoURL: book.bookUrl, tocURL: book.tocUrl, coverUrl: book.coverUrl,
 runtimeVariables: book.runtimeVariables, chapters: chapters)
-return.added(book.author)
+return .added(book.author)
 } catch {
-return.failed(localized("取目录失败"))
+return .failed(localized("取目录失败"))
 }
 }
 }
