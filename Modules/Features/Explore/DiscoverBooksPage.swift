@@ -64,6 +64,7 @@ private struct DiscoverBooksContent: View {
     @State private var pushedBook: OnlineBook?
     @State private var showSwitcher = false
     @State private var sourceQuery = ""
+    @State private var railShownCount = 24
     /// 常用源收藏置顶（逗号分隔 URL）。
     @AppStorage("discover.books.pinnedSourceURLs") private var pinnedSourceURLs = ""
 
@@ -137,6 +138,7 @@ private struct DiscoverBooksContent: View {
         .onChange(of: model.sections.map(\.id)) { _, _ in loadSelectedSection() }
         .onChange(of: selectedCategoryKey) { _, _ in
             selectedID = nil
+            railShownCount = 24
             loadSelectedSection()
         }
         .onChange(of: topBooks.map(\.id)) { _, ids in
@@ -286,37 +288,50 @@ private struct DiscoverBooksContent: View {
 
     private func rail(section: DiscoverShowcaseSection) -> some View {
         let ink = isLightPage ? Color.black : Color.white
+        let shown = Array(section.books.prefix(railShownCount))
         return VStack(alignment: .leading, spacing: 0) {
             Text(section.title)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(ink)
                 .padding(.horizontal, 17)
                 .frame(height: 32, alignment: .top)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 13) {
-                    ForEach(Array(section.books.prefix(20))) { display in
-                        NavigationLink(value: ExploreNavigationRoute.book(display.book)) {
-                            VStack(alignment: .leading, spacing: 0) {
-                                DiscoverCover(display: display, section: section,
-                                              size: CGSize(width: 116, height: 174))
-                                Text(display.book.name)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(ink)
-                                    .lineLimit(1)
-                                    .padding(.top, 6)
-                                Text(display.book.author.isEmpty ? " " : display.book.author)
-                                    .font(.system(size: 11, design: .rounded))
-                                    .foregroundStyle(ink.opacity(0.56))
-                                    .lineLimit(1)
-                            }
-                            .frame(width: 116, alignment: .leading)
+            // 全部书籍网格下滑分页：先 24 本，滑到底自动加 24。
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 13, alignment: .top), count: 3),
+                spacing: 18
+            ) {
+                ForEach(shown) { display in
+                    NavigationLink(value: ExploreNavigationRoute.book(display.book)) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            DiscoverCover(display: display, section: section,
+                                          size: CGSize(width: 116, height: 174))
+                            Text(display.book.name)
+                                .font(.system(size: 13))
+                                .foregroundStyle(ink)
+                                .lineLimit(1)
+                                .padding(.top, 6)
+                            Text(display.book.author.isEmpty ? " " : display.book.author)
+                                .font(.system(size: 11, design: .rounded))
+                                .foregroundStyle(ink.opacity(0.56))
+                                .lineLimit(1)
                         }
-                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .onAppear {
+                        if display.id == shown.last?.id,
+                           railShownCount < section.books.count {
+                            railShownCount += 24
+                        }
                     }
                 }
-                .padding(.horizontal, 17)
             }
-            .scrollIndicators(.hidden)
+            .padding(.horizontal, 17)
+            if railShownCount < section.books.count {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+            }
         }
     }
 
