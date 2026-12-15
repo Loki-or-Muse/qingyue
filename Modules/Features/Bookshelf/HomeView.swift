@@ -3230,6 +3230,7 @@ private struct ShelfCoverflowView: View {
             VStack(spacing: 0) {
               // 首屏区：Coverflow+书名作者+全部书架胶囊，胶囊落在作者下方、底栏上方。
               VStack(spacing: 0) {
+                Color.clear.frame(height: 1).id("coverflow-top")
                 Spacer(minLength: 24)
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: -coverWidth * 0.38) {
@@ -3277,6 +3278,28 @@ private struct ShelfCoverflowView: View {
                 }
               }
               .frame(minHeight: max(proxy.size.height - 110, coverHeight * 1.42 + 150))
+                // 网格页固定头：继续阅读点后跳回 Coverflow。
+                HStack {
+                    Text(localized("全部书架"))
+                        .font(DSFont.headline)
+                        .foregroundStyle(primaryText)
+                    Spacer()
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) {
+                            scrollProxy.scrollTo("coverflow-top", anchor: .top)
+                        }
+                    } label: {
+                        Label(localized("继续阅读"), systemImage: "chevron.up")
+                            .font(DSFont.caption.weight(.semibold))
+                            .foregroundStyle(primaryText)
+                            .padding(.horizontal, 16)
+                            .frame(height: 34)
+                            .background(primaryText.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
                 // 正下方全部书架网格：三列，点开同样封面放大过渡。
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3),
