@@ -51,8 +51,10 @@ jobs:
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
-            <key>API_KEY</key><string>AIzaSyPlaceholderKeyForQingyueBuildOnly00</string>
+            <key>API_KEY</key><string>AIzaSy000000000000000000000000000000000</string>
             <key>GCM_SENDER_ID</key><string>123456789012</string>
+            <key>CLIENT_ID</key><string>123456789012-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com</string>
+            <key>REVERSED_CLIENT_ID</key><string>com.googleusercontent.apps.123456789012-abcdefghijklmnopqrstuvwxyz123456</string>
             <key>PLIST_VERSION</key><string>1</string>
             <key>BUNDLE_ID</key><string>com.yuedumy.app</string>
             <key>PROJECT_ID</key><string>qingyue-placeholder</string>
@@ -62,7 +64,7 @@ jobs:
             <key>IS_APPINVITE_ENABLED</key><false/>
             <key>IS_GCM_ENABLED</key><true/>
             <key>IS_SIGNIN_ENABLED</key><true/>
-            <key>GOOGLE_APP_ID</key><string>1:123456789012:ios:0123456789abcdef0123456789abcdef</string>
+            <key>GOOGLE_APP_ID</key><string>1:123456789012:ios:0123456789abcdef0123456789abcdef01234567</string>
           </dict>
           </plist>
           PLIST
@@ -99,7 +101,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DD \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SWIFT_COMPILATION_MODE=incremental \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             build
 
       - name: Package IPA

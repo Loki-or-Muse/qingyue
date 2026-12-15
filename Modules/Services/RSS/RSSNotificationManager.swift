@@ -189,7 +189,18 @@ final class RSSAppNotificationDelegate: NSObject, UIApplicationDelegate, UNUserN
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        FirebaseApp.configure()
+        // Configure from the bundled plist but pin the bundle ID to the running
+        // app's: sideload re-signing can change it, and Firebase refuses to
+        // start (launch crash) when the plist BUNDLE_ID does not match.
+        if let plistPath = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist"),
+           let options = FirebaseOptions(contentsOfFile: plistPath) {
+            if let bundleID = Bundle.main.bundleIdentifier {
+                options.bundleID = bundleID
+            }
+            FirebaseApp.configure(options: options)
+        } else {
+            FirebaseApp.configure()
+        }
         // Crash/diagnostics context must come up right after Firebase is configured,
         // so launch-time crashes and MetricKit payloads carry breadcrumbs.
         MetricKitDiagnosticReporter.shared.start()
