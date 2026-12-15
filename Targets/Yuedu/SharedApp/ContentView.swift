@@ -427,7 +427,8 @@ struct ContentView: View {
         } else if usesCustomRootTabIconSize {
             let renderedIcon = RootTabIconRenderer.systemIcon(
                 for: tab,
-                pointSize: CGFloat(gs.rootTabIconSize)
+                pointSize: CGFloat(gs.rootTabIconSize),
+                colorScheme: effectiveColorScheme
             )
             if shouldHideRootTabLabels {
                 iconOnlyRootTabLabel(titleKey: tab.titleKey) {
@@ -440,10 +441,10 @@ struct ContentView: View {
                 Text(localized(tab.titleKey))
             }
         } else if shouldHideRootTabLabels {
-            Label(localized(tab.titleKey), systemImage: tab.defaultSystemImage)
+            Label(localized(tab.titleKey), systemImage: tab.defaultSystemImage(colorScheme: effectiveColorScheme))
                 .labelStyle(.iconOnly)
         } else {
-            Label(localized(tab.titleKey), systemImage: tab.defaultSystemImage)
+            Label(localized(tab.titleKey), systemImage: tab.defaultSystemImage(colorScheme: effectiveColorScheme))
         }
     }
 

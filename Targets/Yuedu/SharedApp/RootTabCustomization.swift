@@ -55,6 +55,14 @@ enum RootTabItem: String, CaseIterable, Codable, Hashable, Identifiable {
         }
     }
 
+    /// 深浅两版：发现指南针浅色描线、深色实心（映匣 safari.fill）。
+    func defaultSystemImage(colorScheme: ColorScheme) -> String {
+        if self == .discover {
+            return colorScheme == .dark ? "safari.fill" : "safari"
+        }
+        return defaultSystemImage
+    }
+
     var isAlwaysVisible: Bool {
         self == .settings
     }
@@ -256,14 +264,15 @@ enum RootTabIconRenderer {
 
     static func systemIcon(
         for tab: RootTabItem,
-        pointSize: CGFloat
+        pointSize: CGFloat,
+        colorScheme: ColorScheme = .light
     ) -> RootTabRenderedIcon {
         let size = Self.sanitizedIconSize(pointSize)
         let configuration = UIImage.SymbolConfiguration(
             pointSize: size,
             weight: .regular
         )
-        let image = UIImage(systemName: tab.defaultSystemImage, withConfiguration: configuration)
+        let image = UIImage(systemName: tab.defaultSystemImage(colorScheme: colorScheme), withConfiguration: configuration)
             ?? UIImage(systemName: tab.defaultSystemImage, withConfiguration: configuration)
             ?? UIImage(systemName: "circle", withConfiguration: configuration)
             ?? UIImage()
