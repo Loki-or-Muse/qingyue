@@ -103,6 +103,15 @@ struct UnifiedSearchRow: Identifiable {
 
     var lead: UnifiedSearchPayload { selection.lead }
     var members: [UnifiedSearchPayload] { [selection.lead] + selection.others }
+
+    /// 同书异名：合并成员里与主名不同的书名（保留不删，行下可展开）。
+    var aliasTitles: [String] {
+        var seen: Set<String> = [lead.title]
+        return members.compactMap { member in
+            guard !member.title.isEmpty, seen.insert(member.title).inserted else { return nil }
+            return member.title
+        }
+    }
 }
 
 /// Each part's finds at one moment.
@@ -186,6 +195,13 @@ final class UnifiedSearchModel {
     /// The rows in groups by kind, `kindFilter`'s alone when it is set (search 9c).
     var groups: [UnifiedSearchGroup<UnifiedSearchRow>] {
         UnifiedSearchGroup.groups(of: rows, kind: \.kind, filter: kindFilter)
+    }
+
+    /// 不符合筛选的结果：只隐藏不删除，收在列表底部可展开查看。
+    var hiddenGroups: [UnifiedSearchGroup<UnifiedSearchRow>] {
+        guard let kindFilter else { return [] }
+        return UnifiedSearchGroup.groups(of: rows, kind: \.kind, filter: nil)
+            .filter { $0.kind != kindFilter }
     }
 
     /// Works were found, and 類型 leaves none of them.
@@ -366,6 +382,8 @@ struct UnifiedSearchCover: View {
 struct UnifiedSearchRows: View {
     let model: UnifiedSearchModel
     let status: UnifiedSearchStatus
+    @State private var expandedAliasIDs: Set<UUID> = []
+    @State private var showsHidden = false
 
     var body: some View {
         let groups = model.groups
@@ -387,12 +405,47 @@ struct UnifiedSearchRows: View {
                         // The first row, not its header: a plain list's header stays pinned.
                         if status.leading == nil, row.id == firstID { Color.clear.rootTabTitleScrollAnchor() }
                     }
+                    if !row.aliasTitles.isEmpty {
+                        aliasRow(row)
+                    }
                 }
             } header: {
                 Text(group.kind.searchGroupTitle)
                     .font(DSFont.headline)
                     .foregroundStyle(DSColor.textPrimary)
                     .textCase(nil)
+            }
+        }
+        if !model.hiddenGroups.isEmpty {
+            Section {
+                if showsHidden {
+                    ForEach(model.hiddenGroups) { group in
+                        ForEach(group.rows) { row in
+                            NavigationLink(value: UnifiedSearchResultRoute(id: row.id, snapshot: row.selection)) {
+                                SearchBookListRow(content: row.content) { UnifiedSearchCover(payload: row.lead) }
+                            }
+                            .listRowInsets(EdgeInsets(top: 0, leading: DSLayout.searchListHorizontalInset,
+                                                      bottom: 0, trailing: DSLayout.searchListHorizontalInset))
+                            .listRowBackground(Color.clear)
+                        }
+                    }
+                }
+            } header: {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) { showsHidden.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(String(format: localized("其他类型 %d 条（已隐藏）"),
+                                    model.hiddenGroups.reduce(0) { $0 + $1.rows.count }))
+                        Image(systemName: "chevron.down")
+                            .imageScale(.small)
+                            .rotationEffect(.degrees(showsHidden ? 180 : 0))
+                    }
+                    .font(DSFont.subheadline)
+                    .foregroundStyle(DSColor.textSecondary)
+                    .textCase(nil)
+                }
+                .buttonStyle(.plain)
             }
         }
         if let overflow = model.publicLibraryOverflow {
@@ -402,6 +455,36 @@ struct UnifiedSearchRows: View {
         ForEach(Array(status.trailing.enumerated()), id: \.offset) { offset, line in
             statusLine(line, anchors: status.leading == nil && firstID == nil && offset == 0)
         }
+    }
+
+    /// 同书异名展开行：默认收起只报个数，展开列出各异名。
+    @ViewBuilder
+    private func aliasRow(_ row: UnifiedSearchRow) -> some View {
+        let expanded = expandedAliasIDs.contains(row.id)
+        Button {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                if expanded { expandedAliasIDs.remove(row.id) } else { expandedAliasIDs.insert(row.id) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(expanded
+                     ? localized("异名：") + row.aliasTitles.joined(separator: "、")
+                     : String(format: localized("异名 %d 个"), row.aliasTitles.count))
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "chevron.down")
+                    .imageScale(.small)
+                    .rotationEffect(.degrees(expanded ? 180 : 0))
+                Spacer(minLength: 0)
+            }
+            .font(DSFont.caption)
+            .foregroundStyle(DSColor.textSecondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 0, leading: DSLayout.searchListHorizontalInset + 64,
+                                  bottom: 6, trailing: DSLayout.searchListHorizontalInset))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden, edges: .top)
     }
 
     private func statusLine(_ text: String, anchors: Bool) -> some View {
