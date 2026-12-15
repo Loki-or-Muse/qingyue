@@ -50,31 +50,41 @@ struct ShelfHeroView: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(books) { book in
-                    ShelfHeroPage(
-                        book: book,
-                        height: height,
-                        scrollState: scrollState,
-                        artwork: artworks[book.id],
-                        onArtworkReady: { artwork in
-                            artworks[book.id] = artwork
-                            if book.id == selectedBook?.id { reportSelection() }
-                        },
-                        onContinue: { onContinue(book) }
-                    )
-                    .containerRelativeFrame(.horizontal)
-                    // VoiceOver 只读当前页，翻页靠圆点按钮（同 shelfPager 的做法）。
-                    .accessibilityHidden(book.id != selectedBook?.id)
+        // 映匣结构（WatchNowPhoneBackdrop + WatchNowPhoneHero）：封面 backdrop 在
+        // 横向 pager 之外，只显示选中本，切换时整层 0.35s 交叉淡入；pager 页内
+        // 只有文字/按钮（透明）。旧版每页自带封面+paint，横滑时两张封面并排
+        // 就是重影，页内色与整页色还各变各的（染色不同步）。
+        GeometryReader { proxy in
+            ZStack(alignment: .top) {
+                backdrop(width: proxy.size.width)
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(books) { book in
+                            ShelfHeroPage(
+                                book: book,
+                                height: height,
+                                artwork: artworks[book.id],
+                                onArtworkReady: { artwork in
+                                    artworks[book.id] = artwork
+                                    if book.id == selectedBook?.id { reportSelection() }
+                                },
+                                onContinue: { onContinue(book) }
+                            )
+                            .containerRelativeFrame(.horizontal)
+                            // VoiceOver 只读当前页，翻页靠圆点按钮（同 shelfPager 的做法）。
+                            .accessibilityHidden(book.id != selectedBook?.id)
+                        }
+                    }
+                    .scrollTargetLayout()
                 }
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $selectedID, anchor: .center)
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                topBlur
             }
-            .scrollTargetLayout()
+            .frame(width: proxy.size.width, height: height)
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $selectedID, anchor: .center)
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .frame(height: height)
         .overlay(alignment: .bottom) {
             if books.count > 1 {
@@ -99,6 +109,73 @@ struct ShelfHeroView: View {
         }
     }
 
+    /// 选中本的封面层（映匣 DiscoverBackdrop 参数）：paint 底 + 烤图，
+    /// `.id(选中本)` 整层交叉淡入 0.35s easeInOut，与整页染色同一节奏；
+    /// 下拉整图锚顶缩放、顶边钉住不出边（见 HeroBackdropParallax）。
+    @ViewBuilder
+    private func backdrop(width: CGFloat) -> some View {
+        let book = selectedBook
+        let artwork = book.flatMap { artworks[$0.id] }
+        ZStack(alignment: .top) {
+            (artwork?.paint ?? CoverTint.placeholder).color
+            if let baked = artwork?.bakedImage {
+                Image(uiImage: baked)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: width, height: height)
+                    .clipped()
+            } else if let book {
+                // 烤图未就绪 / Reduce Transparency：原封面铺上部，下部 paint 承托。
+                ShelfHeroCoverLoader(book: book, size: CGSize(width: width, height: height))
+                    .frame(width: width, height: height * 0.62)
+                    .clipped()
+                    .frame(width: width, height: height, alignment: .top)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipped()
+        .modifier(HeroBackdropParallax(state: scrollState, height: height))
+        .id(book?.id)
+        .transition(.opacity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: selectedID)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35),
+                   value: artwork?.paint)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// 顶部模糊（用户 2026-12-15）：只罩状态栏+右上圆钮区约 118pt，
+    /// 上段实糊、下段渐溶。单层挂在 pager 之外（旧版每页一份，横滑重影）；
+    /// 下拉时与 backdrop 一起钉顶，不随内容下移出边。
+    private var topBlur: some View {
+        let isLight = selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? false
+        return VStack(spacing: 0) {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .frame(height: 118)
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.45),
+                        .init(color: .black.opacity(0), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .overlay {
+                    LinearGradient(
+                        colors: [
+                            (isLight ? Color.white : Color.black).opacity(0.30),
+                            (isLight ? Color.white : Color.black).opacity(0),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+            Spacer(minLength: 0)
+        }
+        .modifier(HeroTopPin(state: scrollState))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     private func reportSelection() {
         let book = selectedBook
         onSelectionChange(book, book.flatMap { artworks[$0.id] })
@@ -113,7 +190,7 @@ struct ShelfHeroView: View {
             ForEach(books) { book in
                 let isSelected = book.id == selectedBook?.id
                 Button {
-                    withAnimation(reduceMotion ? nil : DSAnimation.standard) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
                         selectedID = book.id
                     }
                 } label: {
@@ -128,7 +205,7 @@ struct ShelfHeroView: View {
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
-        .animation(reduceMotion ? nil : DSAnimation.standard, value: selectedID)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: selectedID)
     }
 }
 
@@ -140,7 +217,6 @@ struct ShelfHeroView: View {
 private struct ShelfHeroPage: View {
     let book: ReadingBook
     let height: CGFloat
-    var scrollState: ShelfHeroScrollState? = nil
     let artwork: HeroArtwork.Artwork?
     var onArtworkReady: (HeroArtwork.Artwork) -> Void
     var onContinue: () -> Void
@@ -151,8 +227,6 @@ private struct ShelfHeroPage: View {
     /// 封面管线回报的当前封面图（自有/默认/生成封面都走这一条）。
     @State private var coverImage: UIImage?
 
-    /// 素材未就绪时先坐占位灰、白字，算好后换 paint（映匣同款占位思路）。
-    private var paint: CoverTint.RGB { artwork?.paint ?? CoverTint.placeholder }
     private var isLightPage: Bool { artwork?.isLightPage ?? false }
     private var primaryText: Color { isLightPage ? ShelfHeroStyle.darkText : .white }
     private var secondaryText: Color { primaryText.opacity(0.75) }
@@ -160,47 +234,20 @@ private struct ShelfHeroPage: View {
     var body: some View {
         GeometryReader { proxy in
             let size = CGSize(width: proxy.size.width, height: height)
-            ZStack(alignment: .bottomLeading) {
-                // 本页自己的 paint 底：横滑时每页带自己的色，整页底由父视图
-                // 按选中本染，两者在选中页上同色、无缝。
-                paint.color
-                if let scrollState {
-                    ParallaxCover(state: scrollState, height: height) { coverLayer(size: size) }
-                } else {
-                    coverLayer(size: size)
-                }
-                // 顶部模糊（用户 2026-12-15）：状态栏/按钮区封面渐变模糊，
-                // 向下溶回清晰封面，不留色带边；再罩一层同明暗渐变保可读。
-                VStack(spacing: 0) {
-                    // 模糊范围照映匣克制：只罩状态栏+右上圆钮区（约 118pt），
-                    // 上段实糊、下段渐溶，封面主体保持清晰。
-                    Rectangle()
-                        .fill(.ultraThinMaterial)
-                        .frame(height: 118)
-                        .mask {
-                            LinearGradient(stops: [
-                                .init(color: .black, location: 0),
-                                .init(color: .black, location: 0.45),
-                                .init(color: .black.opacity(0), location: 1),
-                            ], startPoint: .top, endPoint: .bottom)
-                        }
-                        .overlay {
-                            LinearGradient(
-                                colors: [
-                                    (isLightPage ? Color.white : Color.black).opacity(0.30),
-                                    (isLightPage ? Color.white : Color.black).opacity(0),
-                                ],
-                                startPoint: .top, endPoint: .bottom
-                            )
-                        }
-                    Spacer(minLength: 0)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            ZStack(alignment: .bottom) {
+                // 封面只作隐藏加载器：把图回报上来算 paint/烤图给 backdrop，
+                // 本页不画封面（映匣 pager 页透明，封面在 backdrop 单层）。
+                coverView(size: size)
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+                    .opacity(0.001)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 content
             }
             .frame(width: size.width, height: size.height)
-            .clipped()
+            .contentShape(Rectangle())
+            .onTapGesture { onContinue() }
             .task(id: ArtworkTaskID(
                 cover: coverImage.map(ObjectIdentifier.init),
                 width: Int(size.width), height: Int(size.height),
@@ -212,43 +259,13 @@ private struct ShelfHeroPage: View {
         .frame(height: height)
     }
 
-    /// 烤图层。封面管线视图常驻底层：既是烤图未就绪时的占位画面，
-    /// 也负责把封面图回报上来供取色/烤图（coverImageObserver）。
+    /// 封面管线视图（隐藏加载）：把封面图回报上来供取色/烤图。
     @ViewBuilder
     private func coverView(size: CGSize) -> some View {
         BookshelfCoverStyle.artwork(
             for: book, colorScheme: colorScheme, displaySize: size
         )
         .environment(\.coverImageObserver, CoverImageBindingObserver(image: $coverImage))
-    }
-
-    @ViewBuilder
-    private func coverLayer(size: CGSize) -> some View {
-        if reduceTransparency {
-            // 降级：不烤雾，封面完整显示在上部，下部 paint 纯色承托文字。
-            coverView(size: size)
-                .frame(width: size.width, height: size.height * 0.62)
-                .clipped()
-                .frame(width: size.width, height: size.height, alignment: .top)
-                .accessibilityHidden(true)
-        } else {
-            ZStack {
-                coverView(size: size)
-                    .frame(width: size.width, height: size.height)
-                    .clipped()
-                if let baked = artwork?.bakedImage {
-                    Image(uiImage: baked)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: size.width, height: size.height)
-                        .clipped()
-                        .transition(.opacity)
-                }
-            }
-            .animation(reduceMotion ? nil : DSAnimation.standard,
-                       value: artwork?.bakedImage.map(ObjectIdentifier.init))
-            .accessibilityHidden(true)
-        }
     }
 
     /// 映匣版式：居中书名（收至 27pt、两行、长名自动缩小）→ 作者 · 已读%
@@ -343,9 +360,27 @@ private struct ShelfHeroPage: View {
     }
 }
 
-/// 封面视差层：只观察滚动偏移（映匣 DiscoverBackdrop 参数）——上滑时封面
-/// 以 0.78 倍速跟随、过 45% 高度渐隐；下拉锚顶拉伸、顶边钉住。
-private struct ParallaxCover<Content: View>: View {
+/// backdrop 视差/下拉缩放（映匣 DiscoverBackdrop fitsWidth 参数一比一）：
+/// - 上滑：backdrop 在纵向滚动内容里，+0.22 偏移 = 相对屏幕 0.78 倍速跟随；
+///   过 45% 高度后渐隐溶入整页 paint（opacity 公式同映匣）。
+/// - 下拉：整图锚顶缩放 scale = 1 + 下拉量/图高（映匣
+///   `1 + max(0,-scrollY)/pictureHeight`，anchor .top），同时 offset 抵消
+///   内容下移、顶边钉在屏幕顶——旧版 offset 顺着内容下移+缩放，顶边出边。
+private struct HeroBackdropParallax: ViewModifier {
+    var state: ShelfHeroScrollState?
+    let height: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let state {
+            HeroBackdropParallaxBody(state: state, height: height) { content }
+        } else {
+            content
+        }
+    }
+}
+
+private struct HeroBackdropParallaxBody<Content: View>: View {
     @ObservedObject var state: ShelfHeroScrollState
     let height: CGFloat
     @ViewBuilder let content: () -> Content
@@ -357,6 +392,40 @@ private struct ParallaxCover<Content: View>: View {
             .offset(y: offset < 0 ? offset : offset * 0.22)
             .opacity(offset <= 0 ? 1
                      : max(0, 1 - max(0, offset - height * 0.45) / (height * 0.55)))
+    }
+}
+
+/// 顶部模糊钉顶：下拉时抵消内容下移，与 backdrop 顶边对齐。
+private struct HeroTopPin: ViewModifier {
+    var state: ShelfHeroScrollState?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let state {
+            HeroTopPinBody(state: state) { content }
+        } else {
+            content
+        }
+    }
+}
+
+private struct HeroTopPinBody<Content: View>: View {
+    @ObservedObject var state: ShelfHeroScrollState
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content().offset(y: min(state.offset, 0))
+    }
+}
+
+/// backdrop 烤图未就绪时的原封面（与网格同管线）。
+private struct ShelfHeroCoverLoader: View {
+    let book: ReadingBook
+    let size: CGSize
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        BookshelfCoverStyle.artwork(for: book, colorScheme: colorScheme, displaySize: size)
     }
 }
 

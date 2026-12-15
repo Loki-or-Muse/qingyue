@@ -368,8 +368,17 @@ struct BookSearchView: View {
             ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: 68)
-                if !isIdleCentered, isAtTabRoot || !enabledSources.isEmpty {
+                if isAtTabRoot || !enabledSources.isEmpty {
+                    // 类型/来源两颗设置常驻占位（旧版聚焦瞬间插入顶部，
+                    // 框还在半路它们先跳出来，顺序反了）：框先上移，
+                    // 它们延迟淡入+轻微上滑跟上；占位保住结果区不跳。
                     sourceScopeBar
+                        .opacity(isIdleCentered ? 0 : 1)
+                        .offset(y: isIdleCentered ? -8 : 0)
+                        .allowsHitTesting(!isIdleCentered)
+                        .animation(reduceMotion ? nil
+                                   : .easeInOut(duration: 0.25).delay(isIdleCentered ? 0 : 0.16),
+                                   value: isIdleCentered)
                 }
                 if isIdleCentered {
                     if enabledSources.isEmpty, !offersPublicLibraries {
@@ -405,10 +414,13 @@ struct BookSearchView: View {
                 // 只动画搜索框自己的位移：整栈动画会把结果区/scope 栏的
                 // 插入一起卷进来交叉淡化，就是真机看到的重影。阻尼拉满
                 // 不回弹，免得框到位后还跳一下。
-                .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 1.0), value: isIdleCentered)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: isIdleCentered)
             }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // 键盘弹起不改布局高度：旧版 ZStack 被键盘顶缩，框位移动画
+            // 中途改靶跳动。结果区延伸到键盘下可滚动，不受影响。
+            .ignoresSafeArea(.keyboard, edges: .bottom)
             // No page background here: the full-screen one below paints the page. A second one
             // inside the safe area drew the theme's picture again, lower, under the bar and the
             // search field (2026-10-17).

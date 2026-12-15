@@ -1496,7 +1496,7 @@ struct HomeView: View {
                 paint.color.ignoresSafeArea()
             }
         }
-        .animation(reduceMotion ? nil : DSAnimation.standard, value: heroArtwork?.paint)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: heroArtwork?.paint) // 与 Hero backdrop 交叉淡入同节奏，染色同步
         .overlay(alignment: .top) {
             if showsHero, isInView, heroCollapsed, !isSelecting, let book = heroCurrentBook {
                 ShelfContinueStrip(

@@ -386,7 +386,7 @@ struct ContentView: View {
         case .bookshelf:
             HomeView()
         case .discover:
-            DiscoverEmptyView()
+            DiscoverBooksPage()
         case .explore:
             BrowserView(browser: browser)
         case .library:
@@ -1016,20 +1016,3 @@ private struct SpinningCoverIcon<Face: View>: View {
         .environmentObject(BookStore())
 }
 #endif
-
-
-/// 发现空位（青阅 1.0）：榜单还没接，先空着，不拿探索/资源库凑数。
-private struct DiscoverEmptyView: View {
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView {
-                Label(localized("发现"), systemImage: "compass")
-            } description: {
-                Text(localized("榜单发现筹备中"))
-            }
-            .rootTabTitleScrollAnchor()
-            .themedAppSurface(for: .global)
-            .rootTabTitle(localized("发现"), onScroll: .minimizesBar)
-        }
-    }
-}
