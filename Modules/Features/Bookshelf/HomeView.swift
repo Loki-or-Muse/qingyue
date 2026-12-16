@@ -3266,7 +3266,11 @@ private struct ShelfCoverflowView: View {
               // 首屏区：Coverflow+书名作者+全部书架胶囊，胶囊落在作者下方、底栏上方。
               VStack(spacing: 0) {
                 Color.clear.frame(height: 1).id("coverflow-top")
-                Spacer(minLength: 24)
+                // 封面高度回退到 build9/用户图1位置：build10 把作者下方留白
+                // 从 safeArea+150 缩到 64 后，弹性 Spacer 把封面整体顶下去约
+                // 120pt。顶部改固定高度（按 build9 布局反推），多出的高度由
+                // 作者下方弹性 Spacer 吸收，封面不再随留白增减上下跑。
+                Color.clear.frame(height: max(24, proxy.size.height - coverHeight * 1.42 - 169))
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: -coverWidth * 0.38) {
                         ForEach(books) { book in
@@ -3298,6 +3302,7 @@ private struct ShelfCoverflowView: View {
                     // 别再加 safeArea：overlay 已在安全区内，重复计入就是按钮下方
                     // 一大块空白（build9 用户反馈遮挡）。
                     Color.clear.frame(height: 64)
+                    Spacer(minLength: 0)
                 }
               }
               .frame(minHeight: max(proxy.size.height + proxy.safeAreaInsets.bottom + 24, coverHeight * 1.42 + 150)) // 首屏干净：网格整页在屏外，底栏下不露头
@@ -3342,10 +3347,11 @@ private struct ShelfCoverflowView: View {
                         .overlay { Circle().strokeBorder(primaryText.opacity(0.18), lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
-                // 固定悬浮：位置不随滚动走。overlay 底边已在底栏上方安全区内，
-                // build9 padding=safeArea+18 把按钮顶离底栏约 100pt；
-                // 按用户要求从那个位置下移一个按钮距离（44）固定，即 56。
-                .padding(.bottom, 56)
+                // 位置2（用户图2红圈灰圆圈）：build10 的 56 再下移约一个
+                // 按钮直径（44）贴近底栏上方。overlay 在 ScrollView 之外，
+                // 上滑/下滑都绝对固定在屏幕同一位置，不跟随滚动；
+                // 首屏朝下、网格页翻朝上，两页位置一致。
+                .padding(.bottom, 12)
                 .accessibilityLabel(localized(atGrid ? "继续阅读" : "全部书架"))
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: atGrid)
             }

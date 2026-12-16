@@ -501,10 +501,9 @@ struct BookSearchView: View {
     /// 居中搜索框：高 60、圆角 14（设计规范第七节）；空状态居中，聚焦/输入上移顶部。
     /// 旁边时钟小图标打开搜索历史（无历史时隐藏，保持干净）。
     private var searchBarRow: some View {
+        // 原阅读式长胶囊：几乎满宽、左右边距相等对齐。不再为居中在
+        // 两侧留对称空位（build10 框被压短，用户要求拉长）。
         HStack(spacing: DSSpacing.sm) {
-            // 左侧同宽空位与右侧取消位对称，搜索框才真正居中；
-            // 只留右侧 44 时框整体左偏约 26pt（2026-12-16 用户要求居中）。
-            Color.clear.frame(width: 44, height: 44)
             HStack(spacing: DSSpacing.sm) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 17, weight: .medium))
@@ -526,28 +525,24 @@ struct BookSearchView: View {
                     }
                     .accessibilityLabel(localized("清除"))
                 }
-            }
-            .padding(.horizontal, DSSpacing.lg)
-            .frame(height: 48)
-            // 系统液态玻璃胶囊（原版 .searchable 同款材质），不自画底/边/影。
-            .modifier(SystemGlassSearchField())
-
-            // 尾部按钮位固定宽：取消/历史/空位同宽，聚焦切换时框宽不变，
-            // 不然位移动画里框一边移一边缩，就是跳动感。
-            Group {
+                // 取消放在框内右侧：聚焦/取消时外框宽度不变、不跳，
+                // 也不会把长框挤短或挤偏。
                 if searchFieldFocused {
                     Button(localized("取消")) {
                         query = ""
                         searchFieldFocused = false
                     }
                     .foregroundStyle(DSColor.textSecondary)
-                } else {
-                    Color.clear
                 }
             }
-            .frame(width: 44, height: 44)
+            .padding(.horizontal, DSSpacing.lg)
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            // 系统液态玻璃胶囊（原版 .searchable 同款材质），不自画底/边/影。
+            .modifier(SystemGlassSearchField())
+
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .padding(.vertical, DSSpacing.sm)
         .rootTabTitleScrollAnchor()
     }
