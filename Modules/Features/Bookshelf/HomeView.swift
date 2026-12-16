@@ -3229,6 +3229,8 @@ private struct ShelfCoverflowView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedID: String?
+    /// 已滑到网格页：悬浮箭头翻转朝上，点回 Coverflow。
+    @State private var atGrid = false
     /// 居中封面染色：背景随居中本 paint 联动（与 Hero 同取色/缓存）。
     @State private var paints: [UUID: HeroArtwork.Artwork] = [:]
     @State private var selectedCoverImage: UIImage?
@@ -3278,46 +3280,17 @@ private struct ShelfCoverflowView: View {
                         .foregroundStyle(primaryText.opacity(0.72))
                         .lineLimit(1)
                         .padding(.top, 4)
-                    // 全部书架：点后自动下滑到网格新页，上滑返回 Coverflow。
-                    Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) {
-                            scrollProxy.scrollTo("coverflow-grid", anchor: .top)
-                        }
-                    } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(primaryText)
-                            .frame(width: 44, height: 44)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay { Circle().strokeBorder(primaryText.opacity(0.18), lineWidth: 1) }
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 14)
-                    .accessibilityLabel(localized("全部书架"))
-                    // 箭头下移贴近底栏上方：底部留固定间距，富余高度全给上方 Spacer。
-                    Color.clear.frame(height: 104)
+                    // 箭头已改悬浮在底栏上方（见 overlay），这里只留出它的位置。
+                    Color.clear.frame(height: proxy.safeAreaInsets.bottom + 150)
                 }
               }
-              .frame(minHeight: max(proxy.size.height, coverHeight * 1.42 + 150)) // 首屏干净：网格整页在屏外，下滑/点箭头才见
+              .frame(minHeight: max(proxy.size.height + proxy.safeAreaInsets.bottom + 24, coverHeight * 1.42 + 150)) // 首屏干净：网格整页在屏外，底栏下不露头
                 // 网格页固定头：继续阅读点后跳回 Coverflow。
                 HStack {
                     Text(localized("全部书架"))
                         .font(DSFont.headline)
                         .foregroundStyle(primaryText)
                     Spacer()
-                    Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) {
-                            scrollProxy.scrollTo("coverflow-top", anchor: .top)
-                        }
-                    } label: {
-                        Image(systemName: "chevron.up")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(primaryText)
-                            .frame(width: 44, height: 44)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay { Circle().strokeBorder(primaryText.opacity(0.18), lineWidth: 1) }
-                    }
-                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
@@ -3333,11 +3306,46 @@ private struct ShelfCoverflowView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 28)
-                .padding(.bottom, 110)
+                .padding(.bottom, 190)
             }
             .frame(width: proxy.size.width)
             }
             .scrollBounceBehavior(.always, axes: .vertical)
+            .modifier(HeroScrollGeometryReporter { offset in
+                let nowAtGrid = offset > proxy.size.height * 0.5
+                if nowAtGrid != atGrid { atGrid = nowAtGrid }
+            })
+            .overlay(alignment: .bottom) {
+                // 底栏后遮挡带：滚动内容不露在底栏图标下。
+                (coverflowBackground == "dye"
+                    ? (selectedPaint?.color ?? DSColor.background)
+                    : Color(hexString: coverflowCustomColor))
+                    .frame(height: proxy.safeAreaInsets.bottom + 64)
+                    .frame(maxWidth: .infinity)
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) {
+                // 悬浮箭头：下移贴底栏上方；滑到网格后翻转朝上，点回顶部。
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) {
+                        scrollProxy.scrollTo(atGrid ? "coverflow-top" : "coverflow-grid",
+                                             anchor: .top)
+                    }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(primaryText)
+                        .rotationEffect(.degrees(atGrid ? 180 : 0))
+                        .frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay { Circle().strokeBorder(primaryText.opacity(0.18), lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, proxy.safeAreaInsets.bottom + 18)
+                .accessibilityLabel(localized(atGrid ? "继续阅读" : "全部书架"))
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: atGrid)
+            }
             }
             .background {
                 // 背景二选一：白色浅色（默认）/ 随居中封面染色，••• 菜单切换。
