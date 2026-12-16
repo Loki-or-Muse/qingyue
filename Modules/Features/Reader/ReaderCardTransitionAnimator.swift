@@ -865,20 +865,29 @@ final class ReaderCardTransitionAnimator: NSObject, UIViewControllerAnimatedTran
             height: 10
         )
 
+        // 关闭结束动画优化（2026-12-16 用户要求逐渐隐去）：pop 最后一段
+        // 阅读页/封面/阴影一起平滑淡出，落回书架封面时不再硬切/重影；
+        // push 不淡，打开仍从封面原地长大。smoothstep 让淡出先慢后快再收尾。
+        let closingFade: CGFloat = {
+            guard operation == .pop else { return 1 }
+            let t = ReaderCardTransitionMath.phase(p, in: 0.0...0.28)
+            return t * t * (3 - 2 * t)
+        }()
+
         return FrameValues(
             reduceMotion: false,
             readerTransform: readerTransform,
             readerCornerRadius: readerCornerRadius,
             readerMasksToBounds: cardCornerRadius > 0,
-            readerAlpha: 1,
+            readerAlpha: closingFade,
             backdropAlpha: ReaderCardTransitionMath.phase(p, in: 0.04...0.72),
-            shadowViewAlpha: 1,
+            shadowViewAlpha: closingFade,
             shadowFrame: visual.frame,
             shadowOpacity: Float(visual.shadowOpacity),
             shadowSize: visual.frame.size,
             shadowCornerRadius: cardCornerRadius,
             shadowOffset: shadowOffset,
-            coverContainerAlpha: 1,
+            coverContainerAlpha: closingFade,
             coverContainerFrame: visual.frame,
             spineShadowFrame: spineShadowFrame,
             spineShadowAlpha: pose.spineShadowOpacity,
@@ -1065,6 +1074,13 @@ final class ReaderCardTransitionAnimator: NSObject, UIViewControllerAnimatedTran
         }
 
         let readerLayer = state.liveReaderView.layer
+        // 关闭淡出靠 readerAlpha：声明式路径必须给 opacity 关键帧，
+        // 否则 model 层先跳到 endValues 的 0，整个关闭过程阅读页全隐。
+        addKeyframe(
+            "opacity",
+            to: readerLayer,
+            values: frames.map { NSNumber(value: Double($0.readerAlpha)) }
+        )
         addKeyframe(
             "transform",
             to: readerLayer,
