@@ -1228,9 +1228,11 @@ struct HomeView: View {
     private func shelfContent(_ page: ShelfPage, isInView: Bool) -> some View {
         let listed = entries(onPage: page)
         if layoutMode == "coverflow" {
-            ShelfCoverflowView(entries: listed) { book, tapped in
+            ShelfCoverflowView(entries: listed, onOpen: { book, tapped in
                 openBook(book, from: page, tapped: tapped)
-            }
+            }, onCoverFrameChange: { book, frame in
+                readerGeometryStore.update(frame, for: book.id, onPage: page)
+            })
         } else if isGridMode {
             bookGrid(entries: listed, page: page, isInView: isInView)
         } else {
@@ -3217,12 +3219,24 @@ private struct ShelfCoverflowView: View {
     let entries: [ShelfEntry]
     /// 带居中封面的位置/图打开：封面放大过渡，不再白块从下冒（tapped=nil 的替身卡）。
     var onOpen: (ReadingBook, BookshelfTappedCover) -> Void
+    /// 封面实时位置上报给关闭转场：打开/关闭都认点开的那张封面原地。
+    var onCoverFrameChange: (ReadingBook, CGRect) -> Void
+    /// 居中封面与下方网格同一本书必须分开记位置：共用一个 box 时屏外网格
+    /// 会把居中封面的位置覆盖掉，打开从错位冒、关闭找不到原位（build9 病根）。
     @State private var coverBoxes: [UUID: BookshelfCoverFrameBox] = [:]
+    @State private var gridBoxes: [UUID: BookshelfCoverFrameBox] = [:]
 
     private func box(for book: ReadingBook) -> BookshelfCoverFrameBox {
         if let box = coverBoxes[book.id] { return box }
         let box = BookshelfCoverFrameBox()
         DispatchQueue.main.async { coverBoxes[book.id] = box }
+        return box
+    }
+
+    private func gridBox(for book: ReadingBook) -> BookshelfCoverFrameBox {
+        if let box = gridBoxes[book.id] { return box }
+        let box = BookshelfCoverFrameBox()
+        DispatchQueue.main.async { gridBoxes[book.id] = box }
         return box
     }
 
@@ -3280,8 +3294,10 @@ private struct ShelfCoverflowView: View {
                         .foregroundStyle(primaryText.opacity(0.72))
                         .lineLimit(1)
                         .padding(.top, 4)
-                    // 箭头已改悬浮在底栏上方（见 overlay），这里只留出它的位置。
-                    Color.clear.frame(height: proxy.safeAreaInsets.bottom + 150)
+                    // 箭头悬浮在底栏上方（见 overlay），这里只留它一颗按钮的高度，
+                    // 别再加 safeArea：overlay 已在安全区内，重复计入就是按钮下方
+                    // 一大块空白（build9 用户反馈遮挡）。
+                    Color.clear.frame(height: 64)
                 }
               }
               .frame(minHeight: max(proxy.size.height + proxy.safeAreaInsets.bottom + 24, coverHeight * 1.42 + 150)) // 首屏干净：网格整页在屏外，底栏下不露头
@@ -3296,7 +3312,7 @@ private struct ShelfCoverflowView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 28)
-                .padding(.bottom, 190)
+                .padding(.bottom, 110)
                 .id("coverflow-grid")
             }
             .frame(width: proxy.size.width)
@@ -3306,16 +3322,9 @@ private struct ShelfCoverflowView: View {
                 let nowAtGrid = offset > proxy.size.height * 0.5
                 if nowAtGrid != atGrid { atGrid = nowAtGrid }
             })
-            .overlay(alignment: .bottom) {
-                // 底栏后遮挡带：滚动内容不露在底栏图标下。
-                (coverflowBackground == "dye"
-                    ? (selectedPaint?.color ?? DSColor.background)
-                    : Color(hexString: coverflowCustomColor))
-                    .frame(height: proxy.safeAreaInsets.bottom + 64)
-                    .frame(maxWidth: .infinity)
-                    .ignoresSafeArea(edges: .bottom)
-                    .allowsHitTesting(false)
-            }
+            // 不再放底栏后遮挡带：build9 那条实色带高 safeArea+64，
+            // 按钮下方一大块白板盖住网格（用户反馈遮挡）。首屏网格在屏外
+            // 靠 minHeight 保证；滑到网格后内容从玻璃底栏下透过是正常效果。
             .overlay(alignment: .bottom) {
                 // 悬浮箭头：下移贴底栏上方；滑到网格后翻转朝上，点回顶部。
                 Button {
@@ -3333,7 +3342,9 @@ private struct ShelfCoverflowView: View {
                         .overlay { Circle().strokeBorder(primaryText.opacity(0.18), lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
-                .padding(.bottom, proxy.safeAreaInsets.bottom + 18)
+                // overlay 底边已在底栏上方的安全区内，只留 12 间距贴底栏；
+                // 再加 safeArea 会把按钮顶到离底栏约 100pt（build9 实测）。
+                .padding(.bottom, 12)
                 .accessibilityLabel(localized(atGrid ? "继续阅读" : "全部书架"))
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: atGrid)
             }
@@ -3405,7 +3416,11 @@ private struct ShelfCoverflowView: View {
     private func gridCell(_ book: ReadingBook, width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             cover(book, width: width, height: width * 1.5)
-                .reportBookshelfCoverFrame(into: box(for: book), onChange: nil)
+                .reportBookshelfCoverFrame(into: gridBox(for: book)) { frame in
+                    // 只在网格页上报：首屏时屏外网格的位置不能覆盖居中封面，
+                    // 否则关闭转场飞向屏外（原地打开/关闭的病根）。
+                    if atGrid { onCoverFrameChange(book, frame) }
+                }
             Text(book.title)
                 .font(DSFont.caption.weight(.semibold))
                 .foregroundStyle(primaryText)
@@ -3419,7 +3434,7 @@ private struct ShelfCoverflowView: View {
         }
         .frame(width: width, alignment: .leading)
         .contentShape(Rectangle())
-        .onTapGesture { onOpen(book, box(for: book).tappedCover()) }
+        .onTapGesture { onOpen(book, gridBox(for: book).tappedCover()) }
         .accessibilityLabel(book.title)
         .accessibilityAddTraits(.isButton)
     }
@@ -3428,7 +3443,11 @@ private struct ShelfCoverflowView: View {
         let isSelected = book.id == selectedBook?.id
         return VStack(spacing: 0) {
             cover(book, width: width, height: height)
-                .reportBookshelfCoverFrame(into: box(for: book), onChange: nil)
+                .reportBookshelfCoverFrame(into: box(for: book)) { frame in
+                    // 只在 Coverflow 首屏上报居中封面位置：关闭时缩回这张封面；
+                    // 滑到网格后由网格格子上报，两边不互相覆盖。
+                    if !atGrid { onCoverFrameChange(book, frame) }
+                }
             // 倒影：镜像封面渐隐（经典 Cover Flow）。
             cover(book, width: width, height: height)
                 .scaleEffect(x: 1, y: -1)
