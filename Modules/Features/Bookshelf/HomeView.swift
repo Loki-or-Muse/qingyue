@@ -3305,11 +3305,18 @@ private struct ShelfCoverflowView: View {
                     Spacer(minLength: 0)
                 }
               }
-              // 网格上移（用户红线）：首屏区比 build10 少约 60pt 空白，
-              // 网格顶部更早出现；下限仍保证网格整页在屏外、底栏下不露头，
-              // 上面 Coverflow 显示完整不被底栏碾压。
-              .frame(minHeight: max(proxy.size.height + 16, proxy.size.height + proxy.safeAreaInsets.bottom - 36, coverHeight * 1.42 + 150))
+              // 首屏高度恢复 build10 已真机验证不露头的数值：build11 为网格
+              // 上移把这里减了约 42pt，结果网格封面顶部在底栏下方露一排边，
+              // 首屏不干净。不用遮挡带遮，靠首屏整页高度把网格推到屏外；
+              // 网格页的紧凑感靠下面网格区自身的顶部呼吸距实现（红线位置），
+              // 不靠压缩首屏。
+              .frame(minHeight: max(proxy.size.height + proxy.safeAreaInsets.bottom + 24, coverHeight * 1.42 + 150))
                 // 正下方全部书架网格：三列，无标题头，点开同样封面放大过渡。
+                // 网格区至少一整屏高：书少时内容总高不够，滚动到不了网格顶部，
+                // Coverflow 书名/作者就被顶在状态栏旁露半截、下面一大片空白
+                // （build11 网格页截图）。给足高度后点箭头/上滑能真正滚到位：
+                // 标题随内容自然滚出屏幕，网格顶部落在红线附近的呼吸距处，
+                // 多出的高度沉在网格下方，不在标题和网格之间留无意义空白。
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3),
                     spacing: 20
@@ -3319,8 +3326,9 @@ private struct ShelfCoverflowView: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 16)
+                .padding(.top, proxy.size.height * 0.15)
                 .padding(.bottom, 110)
+                .frame(minHeight: proxy.size.height, alignment: .top)
                 .id("coverflow-grid")
             }
             .frame(width: proxy.size.width)
