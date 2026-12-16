@@ -210,6 +210,22 @@ struct HeroScrollGeometryReporter: ViewModifier {
     }
 }
 
+/// 网格下拉刷新开关：Hero 在场时不挂 refreshable（下拉只做封面伸缩，
+/// 同发现页；挂着会出现刷新圈，刷新结束内容被放下时二次回弹）。
+/// 无 Hero 的分组/文件夹网格保留下拉刷新查更新。
+private struct GridRefreshable: ViewModifier {
+    let enabled: Bool
+    let action: @Sendable () async -> Void
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.refreshable { await action() }
+        } else {
+            content
+        }
+    }
+}
+
 /// A tapped shelf card's cover: where it is (nil before it reported a frame) and what
 /// it draws. The radius has to match what the card clipped with, or the card
 /// visibly re-rounds as it lifts off the shelf.
@@ -711,6 +727,10 @@ struct HomeView: View {
             .animation(DSAnimation.standard, value: store.books.isEmpty)
             .rootTabTitle(localized("書架"), onScroll: .fadesTitle, titleColor: heroChromeColor, showsTitle: false)
             .toolbarColorScheme(heroBarScheme, for: .navigationBar)
+            // Hero 顶穿时隐藏系统导航栏背景（同发现页）：不藏的话系统
+            // scroll-edge 材质在顶部叠一层生硬模糊带，与自绘顶部模糊
+            // 打架，就是用户说的上面模糊有点怪、不如下面自然。
+            .toolbarBackground(heroTopBleed ? .hidden : .automatic, for: .navigationBar)
             .toolbar { shelfToolbar(addsBooks: true) }
             // In edit mode, hide the app tab bar so the contextual .bottomBar (delete / group / share)
             // takes its place — the system selection pattern used by Photos / Files.
@@ -1595,7 +1615,9 @@ struct HomeView: View {
             if collapsed != heroCollapsed { heroCollapsed = collapsed }
         })
         .onPreferenceChange(HeroScrollOffsetKey.self) { minY in
-            guard showsHero else { return }
+            // iOS 18+ 只认 onScrollGeometryChange 直报（同发现页）：两路
+            // 同时报偏移数值/时序不一致，下拉回弹时封面缩放会抖一下。
+            guard showsHero, #unavailable(iOS 18.0) else { return }
             heroScroll.update(offset: -minY, heroHeight: heroHeight + heroBleedInset)
             let collapsed = minY < -(heroHeight + heroBleedInset) * 0.55
             if collapsed != heroCollapsed { heroCollapsed = collapsed }
@@ -1604,9 +1626,11 @@ struct HomeView: View {
         .hiddenScrollEdges()
         .animation(reduceMotion ? nil : DSAnimation.standard, value: entries.map(\.id))
         .animation(reduceMotion ? nil : DSAnimation.standard, value: gs.bookshelfGridColumnCount)
-        .refreshable {
+        // Hero 页下拉只伸缩不刷新（同发现页）：refreshable 的刷新圈会把
+        // 内容顶住，结束放下时就是用户说的莫名其妙二次回弹。
+        .modifier(GridRefreshable(enabled: !showsHero) {
             await ChapterUpdater.refreshAll(bookStore: store)
-        }
+        })
         .onGeometryChange(for: ShelfGridGeometry.self) { proxy in
             ShelfGridGeometry(proxy: proxy)
         } action: { geometry in

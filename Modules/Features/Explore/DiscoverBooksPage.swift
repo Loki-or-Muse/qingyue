@@ -248,30 +248,7 @@ private struct DiscoverBooksContent: View {
     }
 
     private var topBlur: some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .frame(height: 118)
-                .mask {
-                    LinearGradient(stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 0.45),
-                        .init(color: .black.opacity(0), location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
-                }
-                .overlay {
-                    LinearGradient(
-                        colors: [
-                            (isLightPage ? Color.white : Color.black).opacity(0.30),
-                            (isLightPage ? Color.white : Color.black).opacity(0),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-            Spacer(minLength: 0)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        HeroTopBlur(isLight: isLightPage)
     }
 
     private func page(display: DiscoverBookDisplay, section: DiscoverShowcaseSection,

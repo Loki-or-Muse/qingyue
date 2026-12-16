@@ -156,32 +156,8 @@ struct ShelfHeroView: View {
     /// 上段实糊、下段渐溶。单层挂在 pager 之外（旧版每页一份，横滑重影）；
     /// 下拉时与 backdrop 一起钉顶，不随内容下移出边。
     private var topBlur: some View {
-        let isLight = selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? true
-        return VStack(spacing: 0) {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .frame(height: 118)
-                .mask {
-                    LinearGradient(stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 0.45),
-                        .init(color: .black.opacity(0), location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
-                }
-                .overlay {
-                    LinearGradient(
-                        colors: [
-                            (isLight ? Color.white : Color.black).opacity(0.30),
-                            (isLight ? Color.white : Color.black).opacity(0),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-            Spacer(minLength: 0)
-        }
-        .modifier(HeroTopPin(state: scrollState))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        HeroTopBlur(isLight: selectedBook.flatMap { artworks[$0.id] }?.isLightPage ?? true)
+            .modifier(HeroTopPin(state: scrollState))
     }
 
     private func reportSelection() {
@@ -214,6 +190,42 @@ struct ShelfHeroView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: selectedID)
+    }
+}
+
+
+/// 顶部模糊共用层（书架 Hero / 发现页同一份，2026-12-16 统一）：
+/// 罩状态栏+右上按钮区，渐溶带拉长、多段平滑衰减，像封面下部烤图
+/// 雾化那样自然溶解，不再是上实下虚一条生硬交界。
+struct HeroTopBlur: View {
+    let isLight: Bool
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .frame(height: 150)
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black.opacity(0.92), location: 0.30),
+                        .init(color: .black.opacity(0.62), location: 0.55),
+                        .init(color: .black.opacity(0.28), location: 0.80),
+                        .init(color: .black.opacity(0), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .overlay {
+                    LinearGradient(
+                        colors: [
+                            (isLight ? Color.white : Color.black).opacity(0.18),
+                            (isLight ? Color.white : Color.black).opacity(0),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+            Spacer(minLength: 0)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -516,29 +528,7 @@ struct ShelfHeroBackdrop: View {
     }
 
     private var topBlur: some View {
-        let isLight = artwork?.isLightPage ?? true
-        return VStack(spacing: 0) {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .frame(height: 118)
-                .mask {
-                    LinearGradient(stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 0.45),
-                        .init(color: .black.opacity(0), location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
-                }
-                .overlay {
-                    LinearGradient(
-                        colors: [
-                            (isLight ? Color.white : Color.black).opacity(0.30),
-                            (isLight ? Color.white : Color.black).opacity(0),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-            Spacer(minLength: 0)
-        }
+        HeroTopBlur(isLight: artwork?.isLightPage ?? true)
     }
 }
 
