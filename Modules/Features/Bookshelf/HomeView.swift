@@ -3342,9 +3342,10 @@ private struct ShelfCoverflowView: View {
                         .overlay { Circle().strokeBorder(primaryText.opacity(0.18), lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
-                // overlay 底边已在底栏上方的安全区内，只留 12 间距贴底栏；
-                // 再加 safeArea 会把按钮顶到离底栏约 100pt（build9 实测）。
-                .padding(.bottom, 12)
+                // 固定悬浮：位置不随滚动走。overlay 底边已在底栏上方安全区内，
+                // build9 padding=safeArea+18 把按钮顶离底栏约 100pt；
+                // 按用户要求从那个位置下移一个按钮距离（44）固定，即 56。
+                .padding(.bottom, 56)
                 .accessibilityLabel(localized(atGrid ? "继续阅读" : "全部书架"))
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: atGrid)
             }
