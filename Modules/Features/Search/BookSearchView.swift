@@ -505,11 +505,11 @@ struct BookSearchView: View {
         HStack(spacing: DSSpacing.sm) {
             HStack(spacing: DSSpacing.sm) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(DSColor.textSecondary)
                     .accessibilityHidden(true)
                 TextField(localized("輸入書名或作者"), text: $query)
-                    .font(.system(size: 19))
+                    .font(.system(size: 17))
                     .focused($searchFieldFocused)
                     .submitLabel(.search)
                     .autocorrectionDisabled()
@@ -526,7 +526,7 @@ struct BookSearchView: View {
                 }
             }
             .padding(.horizontal, DSSpacing.lg)
-            .frame(height: 60)
+            .frame(height: 48)
             // 系统液态玻璃胶囊（原版 .searchable 同款材质），不自画底/边/影。
             .modifier(SystemGlassSearchField())
 
