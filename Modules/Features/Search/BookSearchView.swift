@@ -135,7 +135,7 @@ private struct SearchPageTitle: ViewModifier {
 
     func body(content: Content) -> some View {
         if isTabRoot {
-            content.rootTabTitle(localized("搜索"), onScroll: .minimizesBar, showsTitle: false)
+            content.rootTabTitle(localized("搜索"), onScroll: .minimizesBar, showsTitle: false, centeredTitle: true)
         } else {
             content
                 .navigationTitle(localized("搜索"))
@@ -422,11 +422,8 @@ struct BookSearchView: View {
         .pageBackgroundToolbar(for: .search)
         .modifier(SearchPageTitle(isTabRoot: isTabRoot))
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(localized("搜索"))
-                    .font(DSFont.headline)
-                    .foregroundStyle(DSColor.textPrimary)
-            }
+            // 中间「搜索」标题由 SearchPageTitle 的 centeredTitle 出：
+            // 这里再放 principal 会与 BarTitleHidden 冲突被移除（build9 没显示）。
             if !recentQueries.queries.isEmpty {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -505,6 +502,9 @@ struct BookSearchView: View {
     /// 旁边时钟小图标打开搜索历史（无历史时隐藏，保持干净）。
     private var searchBarRow: some View {
         HStack(spacing: DSSpacing.sm) {
+            // 左侧同宽空位与右侧取消位对称，搜索框才真正居中；
+            // 只留右侧 44 时框整体左偏约 26pt（2026-12-16 用户要求居中）。
+            Color.clear.frame(width: 44, height: 44)
             HStack(spacing: DSSpacing.sm) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 17, weight: .medium))

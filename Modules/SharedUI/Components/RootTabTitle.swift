@@ -31,8 +31,8 @@ extension View {
     /// back buttons read it.
     ///
     /// Only the tab roots use this; every other page and sheet is `.inline`.
-    func rootTabTitle(_ title: String, onScroll behavior: RootTabBarScrollBehavior, titleColor: Color? = nil, showsTitle: Bool = true) -> some View {
-        modifier(RootTabTitleModifier(title: title, behavior: behavior, titleColor: titleColor, showsTitle: showsTitle))
+    func rootTabTitle(_ title: String, onScroll behavior: RootTabBarScrollBehavior, titleColor: Color? = nil, showsTitle: Bool = true, centeredTitle: Bool = false) -> some View {
+        modifier(RootTabTitleModifier(title: title, behavior: behavior, titleColor: titleColor, showsTitle: showsTitle, centeredTitle: centeredTitle))
     }
 
     /// Marks what a tab root scrolls, for its title's fade to follow: put it on a view
@@ -149,6 +149,9 @@ private struct RootTabTitleModifier: ViewModifier {
     var titleColor: Color? = nil
     /// 青阅 1.0: 底栏已写明去向，书架/搜索不再显示大标题（仍设 navigationTitle 供返回键与无障碍）。
     var showsTitle = true
+    /// 搜索页：中间小标题「搜索」（2026-12-16 用户要求）。注意 BarTitleHidden
+    /// 的 toolbar(removing:.title) 会把 principal 标题一并移除，所以居中时不能挂它。
+    var centeredTitle = false
 
     /// Held, not observed: the title alone redraws as the fade changes.
     @State private var titleFade = RootTabTitleFade()
@@ -167,8 +170,35 @@ private struct RootTabTitleModifier: ViewModifier {
             .environment(\.rootTabTitleFade, fade)
             .navigationTitle(title)
             .toolbarTitleDisplayMode(.inline)
-            .modifier(BarTitleHidden())
+            .modifier(BarTitleHidden(enabled: !centeredTitle))
             .toolbar {
+                if centeredTitle {
+                    #if compiler(>=6.2)
+                    if #available(iOS 26.0, *) {
+                        ToolbarItem(placement: .principal) {
+                            Text(title)
+                                .font(DSFont.headline)
+                                .foregroundStyle(titleColor ?? DSColor.textPrimary)
+                                .lineLimit(1)
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    } else {
+                        ToolbarItem(placement: .principal) {
+                            Text(title)
+                                .font(DSFont.headline)
+                                .foregroundStyle(titleColor ?? DSColor.textPrimary)
+                                .lineLimit(1)
+                        }
+                    }
+                    #else
+                    ToolbarItem(placement: .principal) {
+                        Text(title)
+                            .font(DSFont.headline)
+                            .foregroundStyle(titleColor ?? DSColor.textPrimary)
+                            .lineLimit(1)
+                    }
+                    #endif
+                }
                 if showsTitle {
                 #if compiler(>=6.2)
                 if #available(iOS 26.0, *) {
@@ -218,8 +248,13 @@ private struct RootTabSearchScrollEdges: ViewModifier {
 
 /// Hides the bar's own title and keeps it set.
 private struct BarTitleHidden: ViewModifier {
+    var enabled = true
+
+    @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
+        if !enabled {
+            content
+        } else if #available(iOS 18.0, *) {
             content.toolbar(removing: .title)
         } else {
             // iOS 17 has no `toolbar(removing: .title)`: an empty principal item takes
