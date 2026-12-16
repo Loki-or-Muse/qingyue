@@ -3270,7 +3270,13 @@ private struct ShelfCoverflowView: View {
                 // 从 safeArea+150 缩到 64 后，弹性 Spacer 把封面整体顶下去约
                 // 120pt。顶部改固定高度（按 build9 布局反推），多出的高度由
                 // 作者下方弹性 Spacer 吸收，封面不再随留白增减上下跑。
-                Color.clear.frame(height: max(24, proxy.size.height - coverHeight * 1.42 - 169))
+                // 关闭上跳修复：顶部留白不能只按 proxy 高度算。阅读时底栏
+                // 隐藏，书架布局的底部安全区变小、proxy 变高约 49pt，留白
+                // 跟着变大，关闭转场解析到的落位帧比底栏回来后的实际封面
+                // 低约 49pt，落位瞬间整页上跳一截。把底部安全区加回去再算，
+                // 底栏显隐时 proxy+safeAreaInsets.bottom 不变，封面位置恒定；
+                // 常数 218 = 原 169 + 底栏安全区约 49，保证常态位置不变。
+                Color.clear.frame(height: max(24, proxy.size.height + proxy.safeAreaInsets.bottom - coverHeight * 1.42 - 218))
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: -coverWidth * 0.38) {
                         ForEach(books) { book in
