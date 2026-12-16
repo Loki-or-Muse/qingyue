@@ -437,6 +437,11 @@ struct BookSearchView: View {
                             .foregroundStyle(DSColor.textPrimary)
                     }
                     .accessibilityLabel(localized("最近搜索"))
+                    .popover(isPresented: $showsSearchHistory, arrowEdge: .top) {
+                        searchHistorySheet
+                            .presentationCompactAdaptation(.popover)
+                            .frame(width: 300, height: 360)
+                    }
                 }
             }
         }
@@ -450,9 +455,6 @@ struct BookSearchView: View {
         )
         // The page's only item-based destination (see `SearchPagePush`).
         .navigationDestination(item: $pushed, destination: SearchPagePushDestination.init(push:))
-        .sheet(isPresented: $showsSearchHistory) {
-            searchHistorySheet
-        }
         .task(id: showsCombinedResults ? trimmedQuery : "") {
             await shelfSearch.search(showsCombinedResults ? trimmedQuery : "", in: bookStore)
         }
@@ -585,7 +587,7 @@ struct BookSearchView: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        
     }
 
     // Shown when a search was paused before any result came back. The ring in the
