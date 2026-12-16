@@ -18,6 +18,12 @@ enum CoverTint {
 
         var color: Color { Color(red: red, green: green, blue: blue) }
 
+        init(red: Double, green: Double, blue: Double) {
+            self.red = red
+            self.green = green
+            self.blue = blue
+        }
+
         init(hexString: String) {
             var value: UInt64 = 0
             Scanner(string: hexString).scanHexInt64(&value)
