@@ -3294,7 +3294,8 @@ private struct ShelfCoverflowView: View {
                     .buttonStyle(.plain)
                     .padding(.top, 14)
                     .accessibilityLabel(localized("全部书架"))
-                    Spacer(minLength: 0)
+                    // 箭头下移贴近底栏上方：底部留固定间距，富余高度全给上方 Spacer。
+                    Color.clear.frame(height: 104)
                 }
               }
               .frame(minHeight: max(proxy.size.height, coverHeight * 1.42 + 150)) // 首屏干净：网格整页在屏外，下滑/点箭头才见
