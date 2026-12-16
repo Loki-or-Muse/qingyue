@@ -999,7 +999,7 @@ struct HomeView: View {
         }
     }
 
-    /// 样式单独分出来（用户 2026-12-16）：右上独立玻璃圆按钮，图标随
+    /// 样式单独分出来（用户 2026-12-16）：左上独立玻璃圆按钮，图标随
     /// 当前模式变，点开小菜单选列表/网格/Coverflow，当前项打勾，
     /// 选择存 bookLayoutMode 记住。••• 里不再放样式，避免重复入口。
     private var layoutStyleMenu: some View {
@@ -1141,14 +1141,11 @@ struct HomeView: View {
             // Two separate glass pills. A ToolbarSpacer (iOS 26+) breaks the
             // auto-merge so the two menus sit in their own glass instead of
             // fusing into one. Order swapped: options (…) leads, add (+) trails.
-            ToolbarItem(placement: .navigationBarTrailing) {
+            // 样式按钮在左上角（用户 2026-12-16，参考 Muse app 左上
+            // 玻璃圆按钮）：纯图标随当前模式，右上 ••• 和 + 不变，左右平衡。
+            ToolbarItem(placement: .navigationBarLeading) {
                 layoutStyleMenu
             }
-            #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                ToolbarSpacer(.fixed, placement: .navigationBarTrailing)
-            }
-            #endif
             ToolbarItem(placement: .navigationBarTrailing) {
                 bookshelfOptionsMenu
             }
