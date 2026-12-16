@@ -999,6 +999,30 @@ struct HomeView: View {
         }
     }
 
+    /// 样式单独分出来（用户 2026-12-16）：右上独立玻璃圆按钮，图标随
+    /// 当前模式变，点开小菜单选列表/网格/Coverflow，当前项打勾，
+    /// 选择存 bookLayoutMode 记住。••• 里不再放样式，避免重复入口。
+    private var layoutStyleMenu: some View {
+        Menu {
+            Picker("", selection: $layoutMode) {
+                Label(localized("列表"), systemImage: "list.bullet").tag("list")
+                Label(localized("格狀"), systemImage: "square.grid.2x2").tag("grid")
+                Label("Coverflow", systemImage: "rectangle.on.rectangle.angled").tag("coverflow")
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Image(systemName: layoutMode == "list" ? "list.bullet"
+                  : layoutMode == "coverflow" ? "rectangle.on.rectangle.angled"
+                  : "square.grid.2x2")
+                .font(DSFont.toolbarIcon)
+                .foregroundStyle(heroChromeColor ?? DSColor.textPrimary)
+        }
+        .accessibilityLabel(localized("書架樣式"))
+        .accessibilityIdentifier("home_layout_style_menu")
+        .id("\(Locale.autoupdatingCurrent.identifier)_layout_menu")
+    }
+
     private var bookshelfOptionsMenu: some View {
         Menu {
             Button {
@@ -1008,17 +1032,8 @@ struct HomeView: View {
             }
             organizerMenuItem
 
-            Divider()
-
-            Picker("", selection: $layoutMode) {
-                Label(localized("列表"), systemImage: "list.bullet").tag("list")
-                Label(localized("格狀"), systemImage: "square.grid.2x2").tag("grid")
-                Label("Coverflow", systemImage: "rectangle.on.rectangle.angled").tag("coverflow")
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-
             if layoutMode == "coverflow" {
+                Divider()
                 Picker("", selection: $coverflowBackground) {
                     Label(localized("封面染色"), systemImage: "paintpalette").tag("dye")
                     Label(localized("自定义背景"), systemImage: "paintbrush").tag("custom")
@@ -1126,6 +1141,14 @@ struct HomeView: View {
             // Two separate glass pills. A ToolbarSpacer (iOS 26+) breaks the
             // auto-merge so the two menus sit in their own glass instead of
             // fusing into one. Order swapped: options (…) leads, add (+) trails.
+            ToolbarItem(placement: .navigationBarTrailing) {
+                layoutStyleMenu
+            }
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .navigationBarTrailing)
+            }
+            #endif
             ToolbarItem(placement: .navigationBarTrailing) {
                 bookshelfOptionsMenu
             }
