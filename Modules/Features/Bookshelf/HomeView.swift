@@ -3305,7 +3305,10 @@ private struct ShelfCoverflowView: View {
                     Spacer(minLength: 0)
                 }
               }
-              .frame(minHeight: max(proxy.size.height + proxy.safeAreaInsets.bottom + 24, coverHeight * 1.42 + 150)) // 首屏干净：网格整页在屏外，底栏下不露头
+              // 网格上移（用户红线）：首屏区比 build10 少约 60pt 空白，
+              // 网格顶部更早出现；下限仍保证网格整页在屏外、底栏下不露头，
+              // 上面 Coverflow 显示完整不被底栏碾压。
+              .frame(minHeight: max(proxy.size.height + 16, proxy.size.height + proxy.safeAreaInsets.bottom - 36, coverHeight * 1.42 + 150))
                 // 正下方全部书架网格：三列，无标题头，点开同样封面放大过渡。
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3),
@@ -3316,7 +3319,7 @@ private struct ShelfCoverflowView: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 28)
+                .padding(.top, 16)
                 .padding(.bottom, 110)
                 .id("coverflow-grid")
             }
