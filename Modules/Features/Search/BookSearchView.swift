@@ -280,13 +280,8 @@ struct BookSearchView: View {
     @State private var errorMsg: String? = nil
     @State private var submittedQuery = ""
     @State private var showsSearchHistory = false
-    @State private var showsSourceScopeSheet = false
-    /// 类型/范围藏在搜索框下方展开里，默认收起（全源、只搜小说）。
-    @State private var filtersExpanded = false
     @FocusState private var searchFieldFocused: Bool
     @State private var needsSearchResubmission = false
-    /// The session scope as the reader changes it on this page.
-    @State private var editedSessionScope: SearchSourceScope?
     /// What this page has pushed through its one item-based destination: a result on
     /// iOS 17.
     @State private var pushed: SearchPagePush?
@@ -304,7 +299,7 @@ struct BookSearchView: View {
     /// 搜索简化（2026-12-15 用户拍板）：导入源全搜，不再有源选择；
     /// 只有从单个书源推入的页面保留其 session scope。
     private var activeScope: SearchSourceScope {
-        editedSessionScope ?? sessionScope ?? .all
+        sessionScope ?? .all
     }
 
     var enabledSources: [BookSource] { sourceStore.enabledSources }
@@ -371,11 +366,6 @@ struct BookSearchView: View {
             VStack(spacing: 0) {
                 Color.clear.frame(height: 12) // 固定最上面原始位置：聚焦/出结果都不位移，无跳动重影
                 searchBarRow
-                filterToggle
-                if filtersExpanded {
-                    filterChips
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
                 if isSearchInProgress {
                     HStack {
                         SearchProgressControl(
@@ -417,7 +407,6 @@ struct BookSearchView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: filtersExpanded)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // 键盘弹起不改布局高度，居中框纹丝不动。
             .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -432,6 +421,25 @@ struct BookSearchView: View {
         .background(PageBackgroundView(scope: .search).ignoresSafeArea())
         .pageBackgroundToolbar(for: .search)
         .modifier(SearchPageTitle(isTabRoot: isTabRoot))
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(localized("搜索"))
+                    .font(DSFont.headline)
+                    .foregroundStyle(DSColor.textPrimary)
+            }
+            if !recentQueries.queries.isEmpty {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        showsSearchHistory = true
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(DSFont.toolbarIcon)
+                            .foregroundStyle(DSColor.textPrimary)
+                    }
+                    .accessibilityLabel(localized("最近搜索"))
+                }
+            }
+        }
         // Declared here, outside the lazy result containers, so the navigation
         // stack can always see the active destination.
         .modifier(
@@ -442,13 +450,6 @@ struct BookSearchView: View {
         )
         // The page's only item-based destination (see `SearchPagePush`).
         .navigationDestination(item: $pushed, destination: SearchPagePushDestination.init(push:))
-        .sheet(isPresented: $showsSourceScopeSheet) {
-            SearchSourceScopeSheet(
-                enabledSources: enabledSources,
-                initialScope: activeScope,
-                onSave: applySearchSourceScope
-            )
-        }
         .sheet(isPresented: $showsSearchHistory) {
             searchHistorySheet
         }
@@ -538,15 +539,6 @@ struct BookSearchView: View {
                         searchFieldFocused = false
                     }
                     .foregroundStyle(DSColor.textSecondary)
-                } else if isIdleCentered, !recentQueries.queries.isEmpty {
-                    Button {
-                        showsSearchHistory = true
-                    } label: {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.title3)
-                            .foregroundStyle(DSColor.textSecondary)
-                    }
-                    .accessibilityLabel(localized("最近搜索"))
                 } else {
                     Color.clear
                 }
@@ -618,65 +610,6 @@ struct BookSearchView: View {
     /// same paused state, so the same ring resumes an automatically paused search.
     private var isSearchInProgress: Bool {
         aggregator.isSearching || aggregator.isPaused
-    }
-
-    /// 框下方的小展开入口：类型/范围藏在这里，默认全源、只搜小说。
-    private var filterToggle: some View {
-        Button {
-            filtersExpanded.toggle()
-        } label: {
-            HStack(spacing: 4) {
-                Text(localized("筛选"))
-                Image(systemName: "chevron.down")
-                    .imageScale(.small)
-                    .rotationEffect(.degrees(filtersExpanded ? 180 : 0))
-            }
-            .font(DSFont.caption)
-            .foregroundStyle(DSColor.textSecondary)
-            .padding(.horizontal, 12)
-            .frame(height: 32)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(localized("筛选"))
-        .accessibilityValue(filtersExpanded ? localized("已展开") : localized("已收起"))
-    }
-
-    private var filterChips: some View {
-        HStack(spacing: DSSpacing.sm) {
-            if isAtTabRoot {
-                SearchKindFilterChip(model: unifiedSearch)
-            }
-            if !enabledSources.isEmpty {
-                SearchSourceScopeCapsule(
-                    title: sourceScopeSummary,
-                    isCustom: activeScope.mode == .custom,
-                    action: { showsSourceScopeSheet = true }
-                )
-            }
-            Spacer(minLength: DSSpacing.sm)
-        }
-        .padding(.horizontal, DSSpacing.lg)
-        .padding(.vertical, DSSpacing.xs)
-    }
-
-    private var sourceScopeSummary: String {
-        switch activeScope.mode {
-        case .all:
-            return localized("全部來源配置")
-        case .custom:
-            return String(format: localized("已選 %d 個來源配置"),
-                          activeScope.resolvedSources(from: enabledSources).count)
-        }
-    }
-
-    private func applySearchSourceScope(_ newScope: SearchSourceScope) {
-        guard newScope != activeScope else { return }
-        // 只对本次搜索生效，不持久化：每次打开默认全源。
-        editedSessionScope = newScope
-        submittedQuery = ""
-        needsSearchResubmission = !trimmedQuery.isEmpty
-        aggregator.cancelAndClear()
     }
 
     private var resultList: some View {
