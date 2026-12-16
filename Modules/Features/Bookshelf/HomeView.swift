@@ -3326,7 +3326,9 @@ private struct ShelfCoverflowView: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, proxy.size.height * 0.15)
+                // 目标图：网格第一行在右上工具栏下方适中位置开始，
+                // 滚动到位时网格区顶对齐视口顶，这里留约 40pt 呼吸距。
+                .padding(.top, 40)
                 .padding(.bottom, 110)
                 .frame(minHeight: proxy.size.height, alignment: .top)
                 .id("coverflow-grid")
