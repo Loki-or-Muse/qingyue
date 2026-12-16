@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-26-intel, macos-15, macos-15-intel]
+        os: [macos-26-intel, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -102,6 +102,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DD \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            SWIFT_COMPILATION_MODE=incremental COMPILER_INDEX_STORE_ENABLE=NO \
             build
 
       - name: Package IPA
