@@ -21,6 +21,7 @@ struct ContentView: View {
     /// screen's own (`RootTabBarVisibility`).
     @StateObject private var rootTabBar = RootTabBarVisibility()
     @State private var selectedRootTab: RootTabItem = .bookshelf
+    @AppStorage("qingyueInterfaceMode") private var interfaceMode = "traditional"
     /// 新手導覽: up at a device's first launch, and again from 設定 → 關於.
     @State private var onboarding = OnboardingState()
     /// A keyword a book source handed back via `java.searchBook`, or a detail page's author,
@@ -103,7 +104,15 @@ struct ContentView: View {
         // it here is side-effect free as far as invalidation goes.
         AppearanceThemePreset.activeAppThemes = resolvedAppThemes
         GlobalAppTypography.activate(postScriptName: drawnGlobalFont, boldText: isBoldTextOn)
-        return tabView
+        return Group {
+            if interfaceMode == "ai" {
+                AIOrbModeView()
+                    .environmentObject(store)
+                    .environmentObject(subscriptionStore)
+            } else {
+                tabView
+            }
+        }
         .environment(\.rootTabBarVisibility, rootTabBar)
         // For 關於's 新手導覽, and the tabs that open the page a start names.
         .environment(onboarding)
