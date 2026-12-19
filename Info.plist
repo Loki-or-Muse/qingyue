@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>青阅 AI 模式用语音识别帮你找书</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>青阅 AI 模式用麦克风听你说想找的书</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.yuedu.rss.feedRefresh</string>
