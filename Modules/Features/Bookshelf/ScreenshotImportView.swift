@@ -598,8 +598,7 @@ let title = candidates[index].title
 // 已在书架（归一化书名相同）：直接标已存在，不搜、不勾。
 let shelfTitles = Set(store.books.map { Self.normalize($0.title)})
 if title.isEmpty || shelfTitles.contains(Self.normalize(title)) {
-candidates[index].status = title.isEmpty
-?.failed(localized("书名为空")):.exists
+candidates[index].status = title.isEmpty ? .failed(localized("书名为空")) : .exists
 candidates[index].selected = false
 verifyDone += 1
 continue

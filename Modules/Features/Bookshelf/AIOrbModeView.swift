@@ -393,7 +393,8 @@ private struct OrbView: View {
         .onChange(of: phase) { _, newPhase in
             if newPhase == .celebrate {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.55)) { earCross = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(0.45))
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { earCross = false }
                 }
             }
@@ -480,9 +481,9 @@ final class OrbSpeechRecognizer: ObservableObject {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private let engine = AVAudioEngine()
-    private var onFinal: ((String) -> Void)?
+    private var onFinal: (@MainActor (String) -> Void)?
 
-    func start(onFinal: @escaping (String) -> Void) {
+    func start(onFinal: @escaping @MainActor (String) -> Void) {
         self.onFinal = onFinal
         transcript = ""
         SFSpeechRecognizer.requestAuthorization { [weak self] status in
@@ -503,22 +504,26 @@ final class OrbSpeechRecognizer: ObservableObject {
         self.request = request
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
+        nonisolated(unsafe) let tapRequest = request
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            request.append(buffer)
+            tapRequest.append(buffer)
         }
         engine.prepare()
         try? engine.start()
         task = recognizer?.recognitionTask(with: request) { [weak self] result, error in
+            let recognizedText = result?.bestTranscription.formattedString
+            let isFinal = result?.isFinal ?? false
+            let hasError = error != nil
             Task { @MainActor in
                 guard let self else { return }
-                if let result {
-                    self.transcript = result.bestTranscription.formattedString
-                    if result.isFinal {
+                if let recognizedText {
+                    self.transcript = recognizedText
+                    if isFinal {
                         let text = self.transcript
                         self.stop()
                         self.onFinal?(text)
                     }
-                } else if error != nil {
+                } else if hasError {
                     let text = self.transcript
                     self.stop()
                     self.onFinal?(text)
@@ -526,7 +531,8 @@ final class OrbSpeechRecognizer: ObservableObject {
             }
         }
         // 8 秒无最终结果也收尾
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(8))
             guard let self, self.task != nil else { return }
             let text = self.transcript
             self.stop()
