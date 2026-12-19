@@ -319,6 +319,8 @@ struct HomeView: View {
     @AppStorage("bookLayoutMode") private var layoutMode = "grid"
     @AppStorage("coverflowBackground") private var coverflowBackground = "custom"
     @AppStorage("coverflowCustomColor") private var coverflowCustomColor = "F7FAF7"
+    @State private var showCoverflowColorPicker = false
+    @AppStorage("qingyueInterfaceMode") private var interfaceMode = "traditional"
     private var isGridMode: Bool { layoutMode == "grid" }
     @AppStorage(BookSortOrder.storageKey) private var sortOrder = BookSortOrder.manual.rawValue
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -806,6 +808,24 @@ struct HomeView: View {
             .sheet(isPresented: $showScreenshotImport) {
                 ScreenshotImportView().environmentObject(store)
             }
+            .sheet(isPresented: $showCoverflowColorPicker) {
+                NavigationStack {
+                    Form {
+                        ColorPicker(localized("背景颜色"), selection: Binding(
+                            get: { Color(hexString: coverflowCustomColor) },
+                            set: { coverflowCustomColor = $0.hexString }
+                        ), supportsOpacity: false)
+                    }
+                    .navigationTitle(localized("背景颜色"))
+                    .toolbarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(localized("完成")) { showCoverflowColorPicker = false }
+                        }
+                    }
+                }
+                .presentationDetents([.height(220)])
+            }
             .sheet(isPresented: $showCalibreWireless) {
                 AdaptiveSheetContainer(maxWidth: DSLayout.readableListWidth) {
                     NavigationStack {
@@ -1005,12 +1025,29 @@ struct HomeView: View {
     private var layoutStyleMenu: some View {
         Menu {
             Picker("", selection: $layoutMode) {
-                Label(localized("列表"), systemImage: "list.bullet").tag("list")
-                Label(localized("格狀"), systemImage: "square.grid.2x2").tag("grid")
+                Label("List", systemImage: "list.bullet").tag("list")
+                Label("Gallery", systemImage: "square.grid.2x2").tag("grid")
                 Label("Coverflow", systemImage: "rectangle.on.rectangle.angled").tag("coverflow")
             }
             .pickerStyle(.inline)
             .labelsHidden()
+            if layoutMode == "coverflow" {
+                Divider()
+                Picker("", selection: $coverflowBackground) {
+                    Label(localized("封面染色"), systemImage: "paintpalette").tag("dye")
+                    Label(localized("自定义背景"), systemImage: "paintbrush").tag("custom")
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                if coverflowBackground == "custom" {
+                    Button {
+                        showCoverflowColorPicker = true
+                    } label: {
+                        Label(localized("背景颜色"), systemImage: "circle.fill")
+                    }
+                    .tint(Color(hexString: coverflowCustomColor))
+                }
+            }
         } label: {
             Image(systemName: layoutMode == "list" ? "list.bullet"
                   : layoutMode == "coverflow" ? "rectangle.on.rectangle.angled"
@@ -1031,21 +1068,10 @@ struct HomeView: View {
                 Label(localized("選取"), systemImage: "checkmark.circle")
             }
             organizerMenuItem
-
-            if layoutMode == "coverflow" {
-                Divider()
-                Picker("", selection: $coverflowBackground) {
-                    Label(localized("封面染色"), systemImage: "paintpalette").tag("dye")
-                    Label(localized("自定义背景"), systemImage: "paintbrush").tag("custom")
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-                if coverflowBackground == "custom" {
-                    ColorPicker(localized("背景颜色"), selection: Binding(
-                        get: { Color(hexString: coverflowCustomColor) },
-                        set: { coverflowCustomColor = $0.hexString }
-                    ), supportsOpacity: false)
-                }
+            Button {
+                interfaceMode = "ai"
+            } label: {
+                Label(localized("AI 界面"), systemImage: "sparkles")
             }
 
             Divider()
@@ -1268,11 +1294,24 @@ struct HomeView: View {
     private func shelfContent(_ page: ShelfPage, isInView: Bool) -> some View {
         let listed = entries(onPage: page)
         if layoutMode == "coverflow" {
-            ShelfCoverflowView(entries: listed, onOpen: { book, tapped in
-                openBook(book, from: page, tapped: tapped)
-            }, onCoverFrameChange: { book, frame in
-                readerGeometryStore.update(frame, for: book.id, onPage: page)
-            })
+            ShelfCoverflowView(
+                entries: listed,
+                isSelecting: editMode == .active,
+                selectedBookIds: selectedBookIds,
+                onOpen: { book, tapped in
+                    openBook(book, from: page, tapped: tapped)
+                },
+                onCoverFrameChange: { book, frame in
+                    readerGeometryStore.update(frame, for: book.id, onPage: page)
+                },
+                onBeginSelection: { book in
+                    selectedBookIds = [book.id]
+                    withAnimation(reduceMotion ? nil : DSAnimation.standard) { editMode = .active }
+                },
+                onToggleSelection: { book in toggleSelection(of: book.id) },
+                onDelete: { book in bookToDelete = book },
+                onEdit: { book in editingBook = book }
+            )
         } else if isGridMode {
             bookGrid(entries: listed, page: page, isInView: isInView)
         } else {
@@ -3261,6 +3300,12 @@ extension BookshelfFolderRow: @MainActor Equatable {
 /// 点中间打开，点两侧滑到中间。默认网格，此模式在 ••• 里切换。
 private struct ShelfCoverflowView: View {
     let entries: [ShelfEntry]
+    var isSelecting: Bool = false
+    var selectedBookIds: Set<UUID> = []
+    var onBeginSelection: (ReadingBook) -> Void = { _ in }
+    var onToggleSelection: (ReadingBook) -> Void = { _ in }
+    var onDelete: (ReadingBook) -> Void = { _ in }
+    var onEdit: (ReadingBook) -> Void = { _ in }
     /// 带居中封面的位置/图打开：封面放大过渡，不再白块从下冒（tapped=nil 的替身卡）。
     var onOpen: (ReadingBook, BookshelfTappedCover) -> Void
     /// 封面实时位置上报给关闭转场：打开/关闭都认点开的那张封面原地。
@@ -3483,6 +3528,36 @@ private struct ShelfCoverflowView: View {
         paints[book.id] = made
     }
 
+    @ViewBuilder
+    private func selectionBadge(_ book: ReadingBook) -> some View {
+        if isSelecting {
+            Image(systemName: selectedBookIds.contains(book.id) ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 24))
+                .foregroundStyle(selectedBookIds.contains(book.id) ? DSColor.accent : primaryText.opacity(0.6))
+                .background(Circle().fill(.ultraThinMaterial))
+                .padding(6)
+        }
+    }
+
+    @ViewBuilder
+    private func coverContextMenu(_ book: ReadingBook) -> some View {
+        Button {
+            onBeginSelection(book)
+        } label: {
+            Label(localized("選取"), systemImage: "checkmark.circle")
+        }
+        Button {
+            onEdit(book)
+        } label: {
+            Label(localized("編輯"), systemImage: "pencil")
+        }
+        Button(role: .destructive) {
+            onDelete(book)
+        } label: {
+            Label(localized("刪除"), systemImage: "trash")
+        }
+    }
+
     private func gridCell(_ book: ReadingBook, width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             cover(book, width: width, height: width * 1.5)
@@ -3503,8 +3578,13 @@ private struct ShelfCoverflowView: View {
                 .truncationMode(.tail)
         }
         .frame(width: width, alignment: .leading)
+        .overlay(alignment: .topTrailing) { selectionBadge(book) }
         .contentShape(Rectangle())
-        .onTapGesture { onOpen(book, gridBox(for: book).tappedCover()) }
+        .onTapGesture {
+            if isSelecting { onToggleSelection(book) }
+            else { onOpen(book, gridBox(for: book).tappedCover()) }
+        }
+        .contextMenu { coverContextMenu(book) }
         .accessibilityLabel(book.title)
         .accessibilityAddTraits(.isButton)
     }
@@ -3543,9 +3623,13 @@ private struct ShelfCoverflowView: View {
                 .opacity(1 - abs(phase.value) * 0.25)
         }
         .zIndex(isSelected ? 1 : 0)
+        .overlay(alignment: .topTrailing) { selectionBadge(book) }
         .contentShape(Rectangle())
+        .contextMenu { coverContextMenu(book) }
         .onTapGesture {
-            if isSelected {
+            if isSelecting {
+                onToggleSelection(book)
+            } else if isSelected {
                 onOpen(book, box(for: book).tappedCover())
             } else {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
