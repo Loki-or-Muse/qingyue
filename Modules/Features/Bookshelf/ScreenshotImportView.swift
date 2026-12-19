@@ -112,7 +112,7 @@ Text(localized("没识别到书名，换一张更清晰的截图试试"))
 if !candidates.isEmpty {
 Section {
 ForEach($candidates) { $candidate in
-candidateRow($candidate)
+screenshotImportCandidateRow($candidate)
 }
 } header: {
 Text(String(
@@ -149,7 +149,7 @@ verifyTask?.cancel()
 // MARK: - 候选行
 
 @MainActor @ViewBuilder
-private func candidateRow(_ candidate: Binding<Candidate>) -> some View {
+private func screenshotImportCandidateRow(_ candidate: Binding<Candidate>) -> some View {
 HStack(spacing: 12) {
 Button {
 candidate.wrappedValue.selected.toggle()
