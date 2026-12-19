@@ -35,7 +35,7 @@ let id = UUID()
 var title: String
 /// 只有 verified 默认勾选；其余状态一律不勾且不可勾。
 var selected = false
-var status: Status =.pending
+var status: Status = .pending
 /// 验证通过时存下的书与目录，批量加入时直接用，不再二次搜索。
 var verifiedBook: OnlineBook?
 var verifiedChapters: [OnlineChapterRef] = []
@@ -53,7 +53,7 @@ case added(sourceName: String, author: String, chapterCount: Int)
 }
 
 var isSelectable: Bool {
-if case.verified = status { return true}
+if case .verified = status { return true}
 return false
 }
 }
@@ -101,14 +101,14 @@ verifyDone, verifyTotal
 .foregroundStyle(DSColor.textSecondary)
 }
 }
-if image!= nil,!isRecognizing, candidates.isEmpty {
+if image != nil,!isRecognizing, candidates.isEmpty {
 Text(localized("没识别到书名，换一张更清晰的截图试试"))
 .font(DSFont.caption)
 .foregroundStyle(DSColor.textSecondary)
 }
 }
 
-if!candidates.isEmpty {
+if !candidates.isEmpty {
 Section {
 ForEach($candidates) { $candidate in
 candidateRow($candidate)
@@ -147,7 +147,7 @@ verifyTask?.cancel()
 
 // MARK: - 候选行
 
-@ViewBuilder
+@MainActor @ViewBuilder
 private func candidateRow(_ candidate: Binding<Candidate>) -> some View {
 HStack(spacing: 12) {
 Button {
@@ -184,19 +184,19 @@ startVerification(ids: [candidate.wrappedValue.id])
 }
 
 private func isAdded(_ candidate: Candidate) -> Bool {
-if case.added = candidate.status { return true}
+if case .added = candidate.status { return true}
 return false
 }
 
 private func needsRetry(_ candidate: Candidate) -> Bool {
 switch candidate.status {
-case.pending,.failed: return true
+case .pending, .failed: return true
 default: return false
 }
 }
 
 private func retryLabel(_ candidate: Candidate) -> String {
-if case.failed = candidate.status { return localized("重试")}
+if case .failed = candidate.status { return localized("重试")}
 return localized("验证")
 }
 
@@ -210,32 +210,32 @@ if isAdded(candidate) { return.green}
 return candidate.selected && candidate.isSelectable ? DSColor.accent : DSColor.textSecondary
 }
 
-@ViewBuilder
+@MainActor @ViewBuilder
 private func statusText(_ status: Candidate.Status) -> some View {
 switch status {
-case.pending:
+case .pending:
 Text(localized("待验证"))
 .font(DSFont.caption)
 .foregroundStyle(DSColor.textSecondary)
-case.verifying:
+case .verifying:
 Text(localized("验证中…"))
 .font(DSFont.caption)
 .foregroundStyle(DSColor.accent)
-case.verified(let sourceName, let author, let chapterCount):
+case .verified(let sourceName, let author, let chapterCount):
 Text("✓" + verifiedDetail(sourceName: sourceName, author: author, chapterCount: chapterCount))
 .font(DSFont.caption)
 .foregroundStyle(.green)
 .lineLimit(1)
-case.exists:
+case .exists:
 Text(localized("已在书架"))
 .font(DSFont.caption)
 .foregroundStyle(DSColor.textSecondary)
-case.failed(let reason):
+case .failed(let reason):
 Text(reason)
 .font(DSFont.caption)
 .foregroundStyle(.orange)
 .lineLimit(1)
-case.added(let sourceName, let author, let chapterCount):
+case .added(let sourceName, let author, let chapterCount):
 Text(localized("已加书架") + " · "
 + verifiedDetail(sourceName: sourceName, author: author, chapterCount: chapterCount))
 .font(DSFont.caption)
@@ -246,7 +246,7 @@ Text(localized("已加书架") + " · "
 
 private func verifiedDetail(sourceName: String, author: String, chapterCount: Int) -> String {
 var parts = [sourceName]
-if!author.isEmpty { parts.append(author)}
+if !author.isEmpty { parts.append(author)}
 parts.append(String(format: localized("%d章"), chapterCount))
 return parts.joined(separator: " · ")
 }
@@ -257,18 +257,18 @@ return parts.joined(separator: " · ")
 private func handleTitleEdit(id: UUID, newTitle: String) {
 guard let index = candidates.firstIndex(where: { $0.id == id}) else { return}
 switch candidates[index].status {
-case.added,.verifying,.pending:
+case .added, .verifying, .pending:
 return
-case.verified:
+case .verified:
 let normalized = Self.normalize(newTitle)
-if normalized == Self.normalize(candidates[index].verifiedQuery?? "")
-|| normalized == Self.normalize(candidates[index].verifiedBook?.name?? "") {
+if normalized == Self.normalize(candidates[index].verifiedQuery ?? "")
+|| normalized == Self.normalize(candidates[index].verifiedBook?.name ?? "") {
 return
 }
-case.exists,.failed:
+case .exists, .failed:
 break
 }
-candidates[index].status =.pending
+candidates[index].status = .pending
 candidates[index].selected = false
 candidates[index].verifiedBook = nil
 candidates[index].verifiedChapters = []
@@ -292,7 +292,7 @@ isRecognizing = true
 let titles = await Self.recognizeTitles(in: uiImage)
 isRecognizing = false
 candidates = titles.map { Candidate(title: $0)}
-if!candidates.isEmpty {
+if !candidates.isEmpty {
 startVerification(ids: candidates.map(\.id))
 }
 }
@@ -301,14 +301,17 @@ startVerification(ids: candidates.map(\.id))
 /// 再清洗成候选书名（清洗规则见 cleanTitle / mergeFragments）。
 nonisolated static func recognizeTitles(in image: UIImage) async -> [String] {
 guard let cgImage = image.cgImage else { return []}
+// CGImage 不可变但 SDK 未标注 Sendable，直接被 Task.detached 捕获在
+// Swift 6 complete 下报 capture of non-Sendable；用盒子传递。
+let imageBox = ScreenshotCGImageBox(image: cgImage)
 let fragments: [ScreenshotOCRFragment] = await Task.detached(priority:.userInitiated) {
 let request = VNRecognizeTextRequest()
-request.recognitionLevel =.accurate
+request.recognitionLevel = .accurate
 request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
 request.usesLanguageCorrection = true
-let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+let handler = VNImageRequestHandler(cgImage: imageBox.image, options: [:])
 try? handler.perform([request])
-return (request.results?? []).compactMap { observation in
+return (request.results ?? []).compactMap { observation in
 guard let top = observation.topCandidates(1).first else { return nil}
 return ScreenshotOCRFragment(
 text: top.string,
@@ -325,7 +328,7 @@ var seen: Set<String> = []
 return merged.compactMap { fragment in
 guard let title = cleanTitle(fragment.text) else { return nil}
 let key = normalize(title)
-guard!key.isEmpty, seen.insert(key).inserted else { return nil}
+guard !key.isEmpty, seen.insert(key).inserted else { return nil}
 return title
 }
 }
@@ -343,7 +346,7 @@ _ fragments: [ScreenshotOCRFragment]
 let sorted = fragments.sorted { a, b in
 let rowA = Int(a.box.maxY / 0.05)
 let rowB = Int(b.box.maxY / 0.05)
-if rowA!= rowB { return rowA > rowB}
+if rowA != rowB { return rowA > rowB}
 return a.box.minX < b.box.minX
 }
 var merged: [ScreenshotOCRFragment] = []
@@ -369,7 +372,7 @@ _ upper: ScreenshotOCRFragment,
 _ lower: ScreenshotOCRFragment
 ) -> Bool {
 // 界面词/元数据/作者行不参与拼接，留给清洗阶段单独过滤。
-guard!isNonTitleLine(upper.text),!isNonTitleLine(lower.text) else { return false}
+guard !isNonTitleLine(upper.text),!isNonTitleLine(lower.text) else { return false}
 let combinedCount = upper.text.count + lower.text.count
 guard combinedCount <= 32 else { return false}
 let heightRatio = upper.box.height / max(lower.box.height, 0.0001)
@@ -410,8 +413,8 @@ nonisolated private static func joinFragments(_ a: String, _ b: String) -> Strin
 let left = a.trimmingCharacters(in:.whitespaces)
 let right = b.trimmingCharacters(in:.whitespaces)
 // 两边都是西文才补空格，中文直接拼。
-let needsSpace = (left.last?.isASCII?? false) && (right.first?.isASCII?? false)
-&& (left.last?.isLetter?? false) && (right.first?.isLetter?? false)
+let needsSpace = (left.last?.isASCII ?? false) && (right.first?.isASCII ?? false)
+&& (left.last?.isLetter ?? false) && (right.first?.isLetter ?? false)
 return needsSpace ? left + " " + right: left + right
 }
 
@@ -466,7 +469,7 @@ return false
 /// 清洗一行 OCR 文本成候选书名；不是书名的返回 nil。
 nonisolated static func cleanTitle(_ raw: String) -> String? {
 var title = raw.trimmingCharacters(in:.whitespacesAndNewlines)
-guard!title.isEmpty else { return nil}
+guard !title.isEmpty else { return nil}
 
 // 有《书名》就只取书名号内（行里常带作者/状态等尾巴）。
 if let match = title.range(of: "《[^》]{2,30}》", options:.regularExpression) {
@@ -535,9 +538,9 @@ guard title.contains(where: { $0.isLetter}) else { return nil}
 let digitCount = title.filter { $0.isNumber}.count
 guard Double(digitCount) / Double(title.count) <= 0.6 else { return nil}
 if title.range(of: "^\\d+(\\.\\d+)?(分|万|亿|%|w|W)?$",
-options:.regularExpression)!= nil { return nil}
+options:.regularExpression) != nil { return nil}
 if title.range(of: "^\\d{4}[-/.年]\\d{1,2}([-/.月]\\d{1,2}日?)?$",
-options:.regularExpression)!= nil { return nil}
+options:.regularExpression) != nil { return nil}
 if title.contains("。") { return nil}
 let lowered = title.lowercased()
 if lowered.contains("http") || lowered.contains(".com") { return nil}
@@ -558,7 +561,7 @@ return title
 /// 用于去重、已在书架比对、搜索命中比对。
 nonisolated static func normalize(_ text: String) -> String {
 let folded = text.folding(
-options: [.caseInsensitive,.widthInsensitive,.diacriticInsensitive],
+options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive],
 locale: nil
 )
 return String(folded.unicodeScalars.filter {
@@ -570,7 +573,7 @@ CharacterSet.alphanumerics.contains($0)
 
 @MainActor
 private func startVerification(ids: [UUID]) {
-guard!ids.isEmpty,!isVerifying else { return}
+guard !ids.isEmpty,!isVerifying else { return}
 verifyTask?.cancel()
 verifyGeneration += 1
 let generation = verifyGeneration
@@ -602,7 +605,7 @@ verifyDone += 1
 continue
 }
 
-candidates[index].status =.verifying
+candidates[index].status = .verifying
 candidates[index].selected = false
 let outcome = await Self.verifyOne(title: title, sources: sources)
 
@@ -611,21 +614,21 @@ guard let current = candidates.firstIndex(where: { $0.id == id}) else { continue
 // 验证期间用户改了书名：结果作废，回到待验证等重试。
 guard candidates[current].title
 .trimmingCharacters(in:.whitespacesAndNewlines) == title else {
-candidates[current].status =.pending
+candidates[current].status = .pending
 candidates[current].selected = false
 verifyDone += 1
 continue
 }
 
 switch outcome {
-case.verified(let book, let chapters):
+case .verified(let book, let chapters):
 // 命中书的书名已在书架（包含命中时书名可能与识别行不同）同样算已存在。
 let currentShelfTitles = Set(store.books.map { Self.normalize($0.title)})
 if currentShelfTitles.contains(Self.normalize(book.name)) {
-candidates[current].status =.exists
+candidates[current].status = .exists
 candidates[current].selected = false
 } else {
-candidates[current].status =.verified(
+candidates[current].status = .verified(
 sourceName: book.sourceName,
 author: book.author,
 chapterCount: chapters.count
@@ -635,8 +638,8 @@ candidates[current].verifiedChapters = chapters
 candidates[current].verifiedQuery = title
 candidates[current].selected = true
 }
-case.failed(let reason):
-candidates[current].status =.failed(reason)
+case .failed(let reason):
+candidates[current].status = .failed(reason)
 candidates[current].selected = false
 candidates[current].verifiedBook = nil
 candidates[current].verifiedChapters = []
@@ -652,11 +655,11 @@ nonisolated private static func verifyOne(
 title: String,
 sources: [BookSource]
 ) async -> ScreenshotVerifyOutcome {
-guard!sources.isEmpty else {
+guard !sources.isEmpty else {
 return .failed("没有可用书源")
 }
 let query = normalize(title)
-guard!query.isEmpty else { return .failed("书名为空")}
+guard !query.isEmpty else { return .failed("书名为空")}
 
 // 并发搜索前 12 源，带上源序作排序的最后依据。
 let hits: [(order: Int, book: OnlineBook)] = await withTaskGroup(
@@ -666,7 +669,7 @@ for (order, source) in sources.prefix(12).enumerated() {
 group.addTask {
 let books = (try? await BookSourceFetcher.shared.search(
 query: title, in: source
-))?? []
+)) ?? []
 return books.compactMap { book in
 let name = normalize(book.name)
 guard name == query
@@ -680,7 +683,7 @@ var collected: [(order: Int, book: OnlineBook)] = []
 for await batch in group { collected.append(contentsOf: batch)}
 return collected
 }
-guard!hits.isEmpty else { return .failed("未找到")}
+guard !hits.isEmpty else { return .failed("未找到")}
 
 // 同源同书去重后排序：精确命中优先，其次书名长度最接近，最后源序。
 var seenKeys: Set<String> = []
@@ -696,10 +699,10 @@ let nameA = normalize(a.book.name)
 let nameB = normalize(b.book.name)
 let exactA = nameA == query
 let exactB = nameB == query
-if exactA!= exactB { return exactA}
+if exactA != exactB { return exactA}
 let diffA = abs(nameA.count - query.count)
 let diffB = abs(nameB.count - query.count)
-if diffA!= diffB { return diffA < diffB}
+if diffA != diffB { return diffA < diffB}
 return a.order < b.order
 }
 
@@ -709,7 +712,7 @@ if Task.isCancelled { return .failed("已取消")}
 guard let source = sources.first(where: { $0.id == hit.book.sourceId})
 else { continue}
 let tocUrl = hit.book.tocUrl.isEmpty ? hit.book.bookUrl: hit.book.tocUrl
-guard!tocUrl.isEmpty else { continue}
+guard !tocUrl.isEmpty else { continue}
 if let chapters = try? await BookSourceFetcher.shared.fetchTOC(
 tocUrl: tocUrl,
 source: source,
@@ -727,7 +730,7 @@ return .failed("目录不可读")
 /// （含与书架现有书、以及本批内重复），成功逐行标已加。
 @MainActor
 private func addSelectedToShelf() {
-guard!isVerifying else { return}
+guard !isVerifying else { return}
 for index in candidates.indices {
 guard candidates[index].selected,
 candidates[index].isSelectable,
@@ -738,7 +741,7 @@ let shelfKeys = Set(store.books.map {
 Self.normalize($0.title) + "|" + Self.normalize($0.author)
 })
 if shelfKeys.contains(key) {
-candidates[index].status =.exists
+candidates[index].status = .exists
 candidates[index].selected = false
 continue
 }
@@ -752,7 +755,7 @@ coverUrl: book.coverUrl,
 runtimeVariables: book.runtimeVariables,
 chapters: candidates[index].verifiedChapters
 )
-candidates[index].status =.added(
+candidates[index].status = .added(
 sourceName: book.sourceName,
 author: book.author,
 chapterCount: candidates[index].verifiedChapters.count
@@ -760,6 +763,12 @@ chapterCount: candidates[index].verifiedChapters.count
 candidates[index].selected = false
 }
 }
+}
+
+/// CGImage 跨 Task.detached 传递的盒子（CGImage 不可变、线程安全，
+/// 只是 SDK 未标注 Sendable）。
+private struct ScreenshotCGImageBox: @unchecked Sendable {
+let image: CGImage
 }
 
 /// OCR 一行：文本 + 归一化 boundingBox（原点左下）+ 置信度。

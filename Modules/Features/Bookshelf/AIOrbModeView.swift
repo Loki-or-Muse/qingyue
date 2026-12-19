@@ -248,6 +248,7 @@ struct AIOrbModeView: View {
         statusText = "没找到可读的《\(title)》，换个说法试试？"
     }
 
+    @MainActor
     private func score(_ book: OnlineBook, _ title: String) -> Int {
         let name = ScreenshotImportView.normalize(book.name)
         let query = ScreenshotImportView.normalize(title)
@@ -408,7 +409,7 @@ private struct OrbView: View {
         }
     }
 
-    private func ear(angle: Double, size: CGFloat) -> some View {
+    @MainActor private func ear(angle: Double, size: CGFloat) -> some View {
         Capsule()
             .fill(LinearGradient(colors: [Color.cyan.opacity(0.95), Color.blue.opacity(0.55)],
                                  startPoint: .top, endPoint: .bottom))
@@ -419,7 +420,7 @@ private struct OrbView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.6), value: angle)
     }
 
-    @ViewBuilder
+    @MainActor @ViewBuilder
     private func eyes(size: CGFloat) -> some View {
         HStack(spacing: size * 0.16) {
             eye(size: size)
@@ -428,7 +429,7 @@ private struct OrbView: View {
         .offset(y: -size * 0.02)
     }
 
-    @ViewBuilder
+    @MainActor @ViewBuilder
     private func eye(size: CGFloat) -> some View {
         switch phase {
         case .listening:
@@ -490,15 +491,20 @@ final class OrbSpeechRecognizer: ObservableObject {
     private let engine = AVAudioEngine()
     private var onFinal: (@MainActor (String) -> Void)?
 
+    nonisolated init() {}
+
     func start(onFinal: @escaping @MainActor (String) -> Void) {
         self.onFinal = onFinal
         transcript = ""
-        SFSpeechRecognizer.requestAuthorization { [weak self] status in
+        // ObjC 回调闭包显式 @Sendable，避免继承 MainActor 隔离后在
+        // 框架线程触发运行时隔离检查；只把 Sendable 状态带回主 actor。
+        let authorizationHandler: @Sendable (SFSpeechRecognizerAuthorizationStatus) -> Void = { [weak self] status in
             Task { @MainActor in
                 guard status == .authorized else { self?.onFinal?(""); return }
                 self?.begin()
             }
         }
+        SFSpeechRecognizer.requestAuthorization(authorizationHandler)
     }
 
     private func begin() {
@@ -512,12 +518,13 @@ final class OrbSpeechRecognizer: ObservableObject {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         let tapRequest = OrbTapRequestBox(request)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+        let tapBlock: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in
             tapRequest.request.append(buffer)
         }
+        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: tapBlock)
         engine.prepare()
         try? engine.start()
-        task = recognizer?.recognitionTask(with: request) { [weak self] result, error in
+        let resultHandler: @Sendable (SFSpeechRecognitionResult?, Error?) -> Void = { [weak self] result, error in
             let recognizedText = result?.bestTranscription.formattedString
             let isFinal = result?.isFinal ?? false
             let hasError = error != nil
@@ -537,6 +544,7 @@ final class OrbSpeechRecognizer: ObservableObject {
                 }
             }
         }
+        task = recognizer?.recognitionTask(with: request, resultHandler: resultHandler)
         // 8 秒无最终结果也收尾
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(8))

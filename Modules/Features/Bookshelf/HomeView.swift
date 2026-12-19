@@ -1676,7 +1676,7 @@ struct HomeView: View {
         .onPreferenceChange(HeroScrollOffsetKey.self) { minY in
             // iOS 18+ 只认 onScrollGeometryChange 直报（同发现页）：两路
             // 同时报偏移数值/时序不一致，下拉回弹时封面缩放会抖一下。
-            guard showsHero, #unavailable(iOS 18.0) else { return }
+            guard #unavailable(iOS 18.0), showsHero else { return }
             heroScroll.update(offset: -minY, heroHeight: heroHeight + heroBleedInset)
             let collapsed = minY < -(heroHeight + heroBleedInset) * 0.55
             if collapsed != heroCollapsed { heroCollapsed = collapsed }
