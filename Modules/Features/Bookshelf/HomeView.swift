@@ -809,22 +809,8 @@ struct HomeView: View {
                 ScreenshotImportView().environmentObject(store)
             }
             .sheet(isPresented: $showCoverflowColorPicker) {
-                NavigationStack {
-                    Form {
-                        ColorPicker(localized("背景颜色"), selection: Binding(
-                            get: { Color(hexString: coverflowCustomColor) },
-                            set: { coverflowCustomColor = $0.hexString }
-                        ), supportsOpacity: false)
-                    }
-                    .navigationTitle(localized("背景颜色"))
-                    .toolbarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(localized("完成")) { showCoverflowColorPicker = false }
-                        }
-                    }
-                }
-                .presentationDetents([.height(220)])
+                CoverflowColorPickerSheet(hex: $coverflowCustomColor)
+                    .presentationDetents([.height(220)])
             }
             .sheet(isPresented: $showCalibreWireless) {
                 AdaptiveSheetContainer(maxWidth: DSLayout.readableListWidth) {
@@ -3650,5 +3636,31 @@ private struct ShelfCoverflowView: View {
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .shadow(color: .black.opacity(0.25), radius: 8, x: 0, y: 4)
+    }
+}
+
+
+/// Coverflow 自定义背景色选择（build14 从 ••• 挪进样式菜单后单独成 sheet）。
+/// 独立 struct 而非 HomeView body 内联：切断 body 长修饰符链类型推断。
+private struct CoverflowColorPickerSheet: View {
+    @Binding var hex: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                ColorPicker(localized("背景颜色"), selection: Binding(
+                    get: { Color(hexString: hex) },
+                    set: { hex = $0.hexString }
+                ), supportsOpacity: false)
+            }
+            .navigationTitle(localized("背景颜色"))
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(localized("完成")) { dismiss() }
+                }
+            }
+        }
     }
 }
