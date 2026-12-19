@@ -97,6 +97,19 @@ struct ContentView: View {
         "\(drawnGlobalFont ?? "system")|\(dynamicTypeSize)|\(isBoldTextOn)"
     }
 
+    /// 双模式根视图单独抽出：opaque 边界切断 body 长修饰符链的类型推断，
+    /// 防 Group 条件分支加深泛型嵌套触发 type-checker 超时。
+    @ViewBuilder
+    private var rootContent: some View {
+        if interfaceMode == "ai" {
+            AIOrbModeView()
+                .environmentObject(store)
+                .environmentObject(subscriptionStore)
+        } else {
+            tabView
+        }
+    }
+
     var body: some View {
         // For what reads the themes outside a view's colours (whether a page background
         // hides the bar material, the 光暈 tint) — `DSColor` reads the environment value
@@ -104,15 +117,7 @@ struct ContentView: View {
         // it here is side-effect free as far as invalidation goes.
         AppearanceThemePreset.activeAppThemes = resolvedAppThemes
         GlobalAppTypography.activate(postScriptName: drawnGlobalFont, boldText: isBoldTextOn)
-        return Group {
-            if interfaceMode == "ai" {
-                AIOrbModeView()
-                    .environmentObject(store)
-                    .environmentObject(subscriptionStore)
-            } else {
-                tabView
-            }
-        }
+        return rootContent
         .environment(\.rootTabBarVisibility, rootTabBar)
         // For 關於's 新手導覽, and the tabs that open the page a start names.
         .environment(onboarding)
