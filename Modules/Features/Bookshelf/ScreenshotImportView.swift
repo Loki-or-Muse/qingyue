@@ -68,7 +68,7 @@ List {
 Section {
 PhotosPicker(selection: $pickerItem, matching:.images) {
 Label(
-image == nil? localized("选择截图"): localized("换一张截图"),
+image == nil ? localized("选择截图"): localized("换一张截图"),
 systemImage: "photo.on.rectangle"
 )
 }
@@ -155,7 +155,7 @@ candidate.wrappedValue.selected.toggle()
 } label: {
 Image(systemName: checkIconName(candidate.wrappedValue))
 .foregroundStyle(checkIconColor(candidate.wrappedValue))
-.opacity(candidate.wrappedValue.isSelectable || isAdded(candidate.wrappedValue)? 1: 0.35)
+.opacity(candidate.wrappedValue.isSelectable || isAdded(candidate.wrappedValue) ? 1 : 0.35)
 }
 .buttonStyle(.plain)
 .disabled(!candidate.wrappedValue.isSelectable)
@@ -414,7 +414,7 @@ let right = b.trimmingCharacters(in:.whitespaces)
 // 两边都是西文才补空格，中文直接拼。
 let needsSpace = (left.last?.isASCII?? false) && (right.first?.isASCII?? false)
 && (left.last?.isLetter?? false) && (right.first?.isLetter?? false)
-return needsSpace? left + " " + right: left + right
+return needsSpace ? left + " " + right: left + right
 }
 
 // MARK: - 书名清洗
@@ -655,10 +655,10 @@ title: String,
 sources: [BookSource]
 ) async -> ScreenshotVerifyOutcome {
 guard!sources.isEmpty else {
-return.failed(localized("没有可用书源"))
+return .failed("没有可用书源")
 }
 let query = normalize(title)
-guard!query.isEmpty else { return.failed(localized("书名为空"))}
+guard!query.isEmpty else { return .failed("书名为空")}
 
 // 并发搜索前 12 源，带上源序作排序的最后依据。
 let hits: [(order: Int, book: OnlineBook)] = await withTaskGroup(
@@ -682,7 +682,7 @@ var collected: [(order: Int, book: OnlineBook)] = []
 for await batch in group { collected.append(contentsOf: batch)}
 return collected
 }
-guard!hits.isEmpty else { return.failed(localized("未找到"))}
+guard!hits.isEmpty else { return .failed("未找到")}
 
 // 同源同书去重后排序：精确命中优先，其次书名长度最接近，最后源序。
 var seenKeys: Set<String> = []
@@ -708,10 +708,10 @@ return a.order < b.order
 
 // 逐个验目录：能取到非空章节才算可读，失败就换下一个命中。
 for hit in ranked {
-if Task.isCancelled { return.failed(localized("已取消"))}
+if Task.isCancelled { return .failed("已取消")}
 guard let source = sources.first(where: { $0.id == hit.book.sourceId})
 else { continue}
-let tocUrl = hit.book.tocUrl.isEmpty? hit.book.bookUrl: hit.book.tocUrl
+let tocUrl = hit.book.tocUrl.isEmpty ? hit.book.bookUrl: hit.book.tocUrl
 guard!tocUrl.isEmpty else { continue}
 if let chapters = try? await BookSourceFetcher.shared.fetchTOC(
 tocUrl: tocUrl,
@@ -721,7 +721,7 @@ runtimeVariables: hit.book.runtimeVariables
 return.verified(hit.book, chapters)
 }
 }
-return.failed(localized("目录不可读"))
+return .failed("目录不可读")
 }
 
 // MARK: - 批量加书架
@@ -750,7 +750,7 @@ name: book.name,
 author: book.author,
 sourceId: book.sourceId,
 bookInfoURL: book.bookUrl,
-tocURL: book.tocUrl.isEmpty? book.bookUrl: book.tocUrl,
+tocURL: book.tocUrl.isEmpty ? book.bookUrl: book.tocUrl,
 coverUrl: book.coverUrl,
 runtimeVariables: book.runtimeVariables,
 chapters: candidates[index].verifiedChapters

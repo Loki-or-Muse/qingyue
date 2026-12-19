@@ -153,6 +153,7 @@ struct AIOrbModeView: View {
 
     // MARK: 搜索状态机
 
+    @MainActor
     private func startListening() {
         phase = .listening
         statusText = "我在听…"
@@ -167,12 +168,14 @@ struct AIOrbModeView: View {
         }
     }
 
+    @MainActor
     private func cancelSearch() {
         searchTask?.cancel()
         phase = .idle
         statusText = "好，先不找了"
     }
 
+    @MainActor
     private func startSearch(_ raw: String) {
         let title = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
@@ -187,6 +190,7 @@ struct AIOrbModeView: View {
         searchTask = Task { await search(title: title) }
     }
 
+    @MainActor
     private func search(title: String) async {
         // 已在书架直接递
         if let existing = store.books.first(where: {
@@ -253,6 +257,7 @@ struct AIOrbModeView: View {
         return 0
     }
 
+    @MainActor
     private func celebrateAndDeliver(book: OnlineBook, chapters: [OnlineChapterRef], existingId: UUID?) async {
         foundBook = book
         foundChapters = chapters
@@ -269,6 +274,7 @@ struct AIOrbModeView: View {
 
     /// 先读 10–20 章，后台补全：先以首批章节加书架打开阅读，
     /// 后台再拉完整目录（同源全量 + 其他源比对补缺）串行替换。
+    @MainActor
     private func openFoundBook() {
         guard let book = foundBook else { return }
         if let addedBookId {
@@ -293,6 +299,7 @@ struct AIOrbModeView: View {
         }
     }
 
+    @MainActor
     private func recognizeScreenshot(_ item: PhotosPickerItem?) async {
         guard let item,
               let data = try? await item.loadTransferable(type: Data.self),
@@ -504,9 +511,9 @@ final class OrbSpeechRecognizer: ObservableObject {
         self.request = request
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        nonisolated(unsafe) let tapRequest = request
+        let tapRequest = OrbTapRequestBox(request)
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            tapRequest.append(buffer)
+            tapRequest.request.append(buffer)
         }
         engine.prepare()
         try? engine.start()
@@ -550,4 +557,10 @@ final class OrbSpeechRecognizer: ObservableObject {
         request = nil
         task = nil
     }
+}
+
+/// 识别请求跨音频线程传递的盒子（append 本身线程安全）。
+private final class OrbTapRequestBox: @unchecked Sendable {
+    let request: SFSpeechAudioBufferRecognitionRequest
+    init(_ request: SFSpeechAudioBufferRecognitionRequest) { self.request = request }
 }
