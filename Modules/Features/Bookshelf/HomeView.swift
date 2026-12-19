@@ -1298,19 +1298,19 @@ struct HomeView: View {
                 entries: listed,
                 isSelecting: editMode == .active,
                 selectedBookIds: selectedBookIds,
-                onOpen: { book, tapped in
-                    openBook(book, from: page, tapped: tapped)
-                },
-                onCoverFrameChange: { book, frame in
-                    readerGeometryStore.update(frame, for: book.id, onPage: page)
-                },
                 onBeginSelection: { book in
                     selectedBookIds = [book.id]
                     withAnimation(reduceMotion ? nil : DSAnimation.standard) { editMode = .active }
                 },
                 onToggleSelection: { book in toggleSelection(of: book.id) },
                 onDelete: { book in bookToDelete = book },
-                onEdit: { book in editingBook = book }
+                onEdit: { book in editingBook = book },
+                onOpen: { book, tapped in
+                    openBook(book, from: page, tapped: tapped)
+                },
+                onCoverFrameChange: { book, frame in
+                    readerGeometryStore.update(frame, for: book.id, onPage: page)
+                }
             )
         } else if isGridMode {
             bookGrid(entries: listed, page: page, isInView: isInView)

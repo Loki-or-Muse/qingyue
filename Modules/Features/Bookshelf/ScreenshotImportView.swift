@@ -202,14 +202,12 @@ return localized("验证")
 
 private func checkIconName(_ candidate: Candidate) -> String {
 if isAdded(candidate) { return "checkmark.circle.fill"}
-return candidate.selected && candidate.isSelectable
-? "checkmark.circle.fill": "circle"
+return candidate.selected && candidate.isSelectable ? "checkmark.circle.fill" : "circle"
 }
 
 private func checkIconColor(_ candidate: Candidate) -> Color {
 if isAdded(candidate) { return.green}
-return candidate.selected && candidate.isSelectable
-? DSColor.accent: DSColor.textSecondary
+return candidate.selected && candidate.isSelectable ? DSColor.accent : DSColor.textSecondary
 }
 
 @ViewBuilder
@@ -338,7 +336,7 @@ return title
 /// 按位置拼回一整行。保守合并——作者行字号通常更小（高度比不符）、
 /// 元数据/界面词不参与、上下两行还要像「未完 + 续行」，避免把上下两本
 /// 书的标题误拼成一本。
-nonisolated static func mergeFragments(
+nonisolated private static func mergeFragments(
 _ fragments: [ScreenshotOCRFragment]
 ) -> [ScreenshotOCRFragment] {
 // 阅读顺序：自上而下（Vision 坐标原点在左下，maxY 大者在上），同排左→右。
@@ -690,8 +688,7 @@ let ranked = hits
 .filter { hit in
 let key = hit.book.sourceId.uuidString + "|"
 + (hit.book.bookUrl.isEmpty
-? normalize(hit.book.name) + "|" + normalize(hit.book.author)
-: hit.book.bookUrl)
+? normalize(hit.book.name) + "|" + normalize(hit.book.author) : hit.book.bookUrl)
 return seenKeys.insert(key).inserted
 }
 .sorted { a, b in
