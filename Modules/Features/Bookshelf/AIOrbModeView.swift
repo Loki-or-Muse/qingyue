@@ -57,19 +57,23 @@ struct AIOrbModeView: View {
                             .foregroundStyle(Color(red: 0.11, green: 0.23, blue: 0.37))
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 32)
+                            .padding(.top, 64)
                             .padding(.bottom, 8)
+                            .lineLimit(2)
                     }
                     orbBlock
                     if phase == .deliver, let book = foundBook {
                         deliverCard(book)
                     }
                     Spacer(minLength: 0)
-                        .frame(height: proxy.size.height * 0.16)
+                        .frame(height: proxy.size.height * 0.20)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .background { OrbLibraryBackground() }
+        .overlay(alignment: .bottom) { OrbWaterRings().padding(.bottom, 150) }
         .overlay(alignment: .topTrailing) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { dock }
         .onChange(of: pickerItem) { _, item in
@@ -137,13 +141,11 @@ struct AIOrbModeView: View {
 
     private var orbBlock: some View {
         OrbView(phase: phase)
-            .frame(width: phase == .searching ? 230 : 260,
-                   height: phase == .searching ? 250 : 268)
-            .scaleEffect(inputFocused ? 0.78 : 1)
+            .frame(width: phase == .searching ? 190 : 205,
+                   height: phase == .searching ? 205 : 220)
             .offset(x: phase == .searching ? -40 : 0,
                     y: phase == .searching ? -30 : 0)
             .animation(.easeInOut(duration: 0.45), value: phase)
-            .animation(.easeInOut(duration: 0.35), value: inputFocused)
             .contentShape(Rectangle())
             .onTapGesture {
                 // 点击小光球才出输入框；聆听中点球退出
@@ -314,46 +316,65 @@ struct AIOrbModeView: View {
                 existingId: existing.id)
             return
         }
+        // 等书源加载完，冷启动不读空
+        for _ in 0..<50 where !BookSourceStore.shared.isLoaded {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         let sources = BookSourceStore.shared.enabledSources
         guard !sources.isEmpty else {
             phase = .idle
             statusText = "还没有可用书源，先去传统界面加书源"
             return
         }
-        // 超时保护：45 秒未果回待机，不无限翻找
+        // 全源流式搜索（复用普通搜索 fan-out），45 秒真超时竞速
         let deadline = Date().addingTimeInterval(45)
-        let hits: [OnlineBook] = await withTaskGroup(of: [OnlineBook].self) { group in
-            for source in sources.prefix(16) {
-                group.addTask {
-                    (try? await BookSourceFetcher.shared.search(query: title, in: source)) ?? []
+        var hits: [OnlineBook] = []
+        let fanOut = BookSourceSearchFanOut(
+            concurrency: NetworkSearchSettings.clampedConcurrency(GlobalSettings.shared.searchConcurrency),
+            timeout: 20)
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor in
+                await fanOut.run(query: title, sources: sources,
+                                 request: .firstPage(onBatch: { _, _ in })) { _, answer in
+                    hits.append(contentsOf: answer.books)
+                    return Date() < deadline && !Task.isCancelled
                 }
             }
-            var all: [OnlineBook] = []
-            for await books in group {
-                all.append(contentsOf: books)
-                if Task.isCancelled || Date() > deadline { group.cancelAll(); break }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(45))
             }
-            return all
+            _ = await group.next()
+            group.cancelAll()
         }
         guard !Task.isCancelled else { return }
-        let ranked = hits.sorted { a, b in
-            score(a, title) > score(b, title)
-        }
-        var seenSources: Set<UUID> = []
-        for book in ranked where seenSources.insert(book.sourceId).inserted {
-            if Task.isCancelled || Date() > deadline { break }
+        let ranked = hits.sorted { score($0, title) > score($1, title) }
+        var tocFailures = 0
+        for book in ranked.prefix(24) {
+            if Task.isCancelled || Date() > deadline.addingTimeInterval(30) { break }
             guard score(book, title) > 0,
                   let source = sources.first(where: { $0.id == book.sourceId }) else { continue }
-            if let chapters = try? await BookSourceFetcher.shared.fetchTOC(
-                tocUrl: book.tocUrl.isEmpty ? book.bookUrl : book.tocUrl,
-                source: source, runtimeVariables: book.runtimeVariables),
-               !chapters.isEmpty {
-                await celebrateAndDeliver(book: book, chapters: chapters, existingId: nil)
+            // 先详情解析拿真 tocUrl，再验目录（与普通详情页同路径）
+            guard let info = try? await BookSourceFetcher.shared.fetchBookInfoPackage(
+                url: book.bookUrl, source: source,
+                runtimeVariables: book.runtimeVariables, knownBook: book) else {
+                tocFailures += 1; continue
+            }
+            let tocUrl = info.tocUrl.isEmpty ? book.bookUrl : info.tocUrl
+            if let pkg = try? await BookSourceFetcher.shared.fetchTOCPackage(
+                tocUrl: tocUrl, source: source,
+                runtimeVariables: info.runtimeVariables,
+                detailPage: info.onlineBook.detailPage),
+               !pkg.chapters.isEmpty {
+                await celebrateAndDeliver(book: info.onlineBook, chapters: pkg.chapters, existingId: nil)
                 return
             }
+            tocFailures += 1
         }
         phase = .idle
-        statusText = "这次没找到完全符合的《\(title)》，放宽一点条件？"
+        statusText = hits.isEmpty
+            ? "搜了\(sources.count)个书源，没找到《\(title)》"
+            : "找到\(hits.count)本，但目录都读不了（\(tocFailures)个源失败）"
+        return
     }
 
     @MainActor
@@ -436,8 +457,7 @@ private struct OrbView: View {
 
     var body: some View {
         ZStack {
-            waterRings
-            if phase == .searching || phase == .celebrate {
+            if phase != .deliver {
                 OrbAtlasFrame(frame: frame)
                     .transition(.opacity)
             } else {
@@ -454,26 +474,6 @@ private struct OrbView: View {
         .onAppear { breathe = true; OrbAtlasFrame.preload(); syncFrames() }
         .onChange(of: phase) { _, _ in syncFrames() }
         .onDisappear { frameTask?.cancel() }
-    }
-
-    // 水面涟漪光圈：光池 + 同心发光椭圆（参考图效果）
-    private var waterRings: some View {
-        ZStack {
-            Ellipse()
-                .fill(RadialGradient(colors: [Color.cyan.opacity(0.40), .clear],
-                                     center: .center, startRadius: 2, endRadius: 110))
-                .frame(width: 240, height: 64)
-                .blur(radius: 8)
-            ForEach(0..<4, id: \.self) { i in
-                Ellipse()
-                    .stroke(Color(red: 0.47, green: 0.86, blue: 1.0)
-                        .opacity(0.70 - Double(i) * 0.16), lineWidth: 1.6)
-                    .frame(width: 190 + CGFloat(i) * 52,
-                           height: 50 + CGFloat(i) * 14)
-            }
-        }
-        .offset(y: 118)
-        .allowsHitTesting(false)
     }
 
     // 序列帧段（舒适原版 120 帧 10fps）：翻找 20–37 入场、38–67 循环；
@@ -502,8 +502,37 @@ private struct OrbView: View {
                 }
             }
         default:
-            break
+            frame = 0
+            frameTask = Task { @MainActor in
+                let start = Date()
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if Task.isCancelled { break }
+                    let step = Int(Date().timeIntervalSince(start) / 0.1) % 38
+                    frame = step < 20 ? step : 38 - step
+                }
+            }
         }
+    }
+}
+
+private struct OrbWaterRings: View {
+    var body: some View {
+        ZStack {
+            Ellipse()
+                .fill(RadialGradient(colors: [Color.cyan.opacity(0.40), .clear],
+                                     center: .center, startRadius: 2, endRadius: 110))
+                .frame(width: 240, height: 64)
+                .blur(radius: 8)
+            ForEach(0..<4, id: \.self) { i in
+                Ellipse()
+                    .stroke(Color(red: 0.47, green: 0.86, blue: 1.0)
+                        .opacity(0.70 - Double(i) * 0.16), lineWidth: 1.6)
+                    .frame(width: 190 + CGFloat(i) * 52,
+                           height: 50 + CGFloat(i) * 14)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -549,7 +578,9 @@ private struct OrbLibraryBackground: View {
         Image("orb-library-bg")
             .resizable()
             .scaledToFill()
-            .blur(radius: 2.5)
+            .blur(radius: 0.8)
+            .saturation(1.08)
+            .brightness(0.02)
             .ignoresSafeArea()
             .allowsHitTesting(false)
     }
