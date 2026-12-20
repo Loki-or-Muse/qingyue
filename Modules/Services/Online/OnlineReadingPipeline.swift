@@ -316,12 +316,22 @@ actor ChapterFetchManager {
 
     /// `isVideoEpisode`: the episode the video player is about to play
     /// (`VideoChapterLinks.stream`), fetched as legado-E's player fetches it.
+    ///
+    /// `countsTowardFailureBudget`: false for background multi-source completion
+    /// (`MultiSourceCompletionCoordinator`), which walks the whole book at
+    /// `.background` priority sharing this manager's dedup with the reader. Its
+    /// failures must neither spend the book's quarantine budget (five failures
+    /// quarantine the book — a weak-network completion run would do that to a
+    /// book the reader is happily reading) nor clear a chapter cache another
+    /// writer may have just completed. (A caller joining an in-flight task
+    /// shares its result without recording a failure of its own, as before.)
     func fetchChapter(
         book: ReadingBook,
         chapterIndex: Int,
         priority: ChapterFetchPriority,
         store: BookStore?,
-        isVideoEpisode: Bool = false
+        isVideoEpisode: Bool = false,
+        countsTowardFailureBudget: Bool = true
     ) async throws -> ChapterPackage {
         guard let refs = book.onlineChapters, refs.indices.contains(chapterIndex) else {
             throw NSError(
@@ -608,8 +618,10 @@ actor ChapterFetchManager {
                 // Success: reset failure counter
                 bookFailureCounts[bookId] = 0
             } else {
-                await handleFetchFailure(
-                    bookId: bookId, chapterIndex: chapterIndex, sourceURL: ref.url, tocTitle: ref.title, store: store)
+                if countsTowardFailureBudget {
+                    await handleFetchFailure(
+                        bookId: bookId, chapterIndex: chapterIndex, sourceURL: ref.url, tocTitle: ref.title, store: store)
+                }
             }
             clearRequestTracking(for: taskKey, token: myToken)
             return package
@@ -635,8 +647,10 @@ actor ChapterFetchManager {
                 throw CancellationError()
             }
             clearRequestTracking(for: taskKey, token: myToken)
-            await handleFetchFailure(
-                bookId: bookId, chapterIndex: chapterIndex, sourceURL: ref.url, tocTitle: ref.title, store: store)
+            if countsTowardFailureBudget {
+                await handleFetchFailure(
+                    bookId: bookId, chapterIndex: chapterIndex, sourceURL: ref.url, tocTitle: ref.title, store: store)
+            }
             throw error
         }
     }
