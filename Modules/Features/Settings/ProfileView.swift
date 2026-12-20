@@ -21,6 +21,9 @@ struct SettingsView: View {
     @State private var showTTSSettings = false
     @State private var showNetworkSettings = false
     @State private var showAISettings = false
+    @State private var showCalibreWireless = false
+    @State private var showScreenshotImport = false
+    @Environment(\.appDependencies) private var appDependencies
     @State private var showLanguageRestartAlert = false
     #if DEBUG
     @State private var autoOpenDiagnostics = false
@@ -185,6 +188,16 @@ struct SettingsView: View {
             .sheet(isPresented: $showLanServer) {
                 LanServerView().environmentObject(store)
             }
+            .sheet(isPresented: $showCalibreWireless) {
+                AdaptiveSheetContainer(maxWidth: DSLayout.readableListWidth) {
+                    NavigationStack {
+                        CalibreWirelessView(store: store, service: appDependencies.calibreWireless)
+                    }
+                }
+            }
+            .sheet(isPresented: $showScreenshotImport) {
+                ScreenshotImportView().environmentObject(store)
+            }
             .sheet(isPresented: $showTTSSettings) {
                 TTSSettingsView()
             }
@@ -244,21 +257,17 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var sourceRows: some View {
-                    DSSettingsRow(
-                        icon: "books.vertical.fill",
-                        title: localized("來源配置管理"),
-                        action: { path.append(ExploreNavigationRoute.sourceManager) }
-                    )
+                    // 返回层级修复（2026-12-20）：二级页是 NavigationLink destination
+                    // 不在 path 里，path.append 会越过它、返回直跳设置首页。
+                    // 改 NavigationLink(value:) 让系统按栈返回上一层。
+                    NavigationLink(value: ExploreNavigationRoute.sourceManager) {
+                        Label(localized("书源导入"), systemImage: "books.vertical.fill")
+                            .foregroundColor(DSColor.textPrimary)
+                            .labelStyle(IconConsistentLabelStyle())
+                    }
                     .accessibilityIdentifier("settings_sources")
 
-                    // 模組 (M6), here since the maintainer moved it from 資源庫's •••
-                    // (2026-10-17: 「模組設定頁在設置好了」).
-                    DSSettingsRow(
-                        icon: "puzzlepiece.extension.fill",
-                        title: localized("模組"),
-                        action: { path.append(ExploreNavigationRoute.moduleManager) }
-                    )
-                    .accessibilityIdentifier("settings_modules")
+                    // 模組入口隐藏（2026-12-20）：与书源发现重叠，先降级不删代码。
 
                     NavigationLink {
                         RemoteLibrarySettingsView()
@@ -269,13 +278,11 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("settings_remote_libraries")
 
-                    // 聚合設定 (unified library 5d-3d, decision 21): here only, as Emby's
-                    // aggregation settings sit in its user settings.
-                    DSSettingsRow(
-                        icon: "square.stack.3d.up.fill",
-                        title: localized("聚合設定"),
-                        action: { path.append(ExploreNavigationRoute.aggregationSettings) }
-                    )
+                    NavigationLink(value: ExploreNavigationRoute.aggregationSettings) {
+                        Label(localized("聚合設定"), systemImage: "square.stack.3d.up.fill")
+                            .foregroundColor(DSColor.textPrimary)
+                            .labelStyle(IconConsistentLabelStyle())
+                    }
                     .accessibilityIdentifier("settings_aggregation")
 
                     DSSettingsRow(
@@ -323,6 +330,23 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var dataRows: some View {
+                    DSSettingsRow(
+                        icon: "desktopcomputer",
+                        title: localized("電腦傳書"),
+                        action: { showCalibreWireless = true }
+                    )
+                    DSSettingsRow(
+                        icon: "text.viewfinder",
+                        title: localized("截圖掃描匯入"),
+                        action: { showScreenshotImport = true }
+                    )
+                    NavigationLink {
+                        AIBookshelfOrganizerView().environmentObject(store)
+                    } label: {
+                        Label(localized("AI 整理書架"), systemImage: "sparkles")
+                            .foregroundColor(DSColor.textPrimary)
+                            .labelStyle(IconConsistentLabelStyle())
+                    }
                     DSSettingsRow(
                         icon: "arrow.triangle.2.circlepath",
                         title: localized("備份與同步"),
