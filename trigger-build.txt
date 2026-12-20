@@ -1,1 +1,1 @@
-build15 batch: AI orb material + interface merge + settings back fix
+build16 2026-12-20 batch: orb fixes
