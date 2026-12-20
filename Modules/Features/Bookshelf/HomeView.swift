@@ -2200,7 +2200,7 @@ private func shelfBookContextMenu(
 private func shelfProgressBadge(_ book: ReadingBook) -> some View {
     if book.currentPosition > 0.01 && book.currentPosition < 0.99 {
         Text("\(Int(book.currentPosition * 100))%")
-            .font(DSFont.fixed(size: 10, weight: .semibold))
+            .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(DSColor.textOnAccent)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
