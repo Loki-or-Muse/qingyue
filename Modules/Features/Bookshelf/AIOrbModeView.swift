@@ -14,9 +14,14 @@ import UIKit
 // 输入框贴键盘、小球在键盘上方；先给 10–20 章可读，后台多源补全完整目录。
 
 struct AIOrbModeView: View {
+    /// embedded=true：AI开关开启时在任意界面原地展开的版本——无图书馆背景、
+    /// 无顶栏模式/设置（底下界面自带），右上关闭回原界面；找书流程与AI图书馆同一套。
+    var embedded = false
+    var onClose: (() -> Void)? = nil
     @EnvironmentObject private var store: BookStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
     @AppStorage("qingyueInterfaceMode") private var interfaceMode = "traditional"
+    @AppStorage("qingyueAIOrbEnabled") private var aiOrbEnabled = false
     @AppStorage("bookLayoutMode") private var layoutMode = "grid"
     @State private var showAddSheet = false
     @State private var showAllSettings = false
@@ -88,9 +93,20 @@ struct AIOrbModeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .background { OrbLibraryBackground() }
+        .background {
+            if embedded {
+                // 原地展开：蓝白半透明底透出原界面，不进图书馆场景
+                LinearGradient(colors: [Color(red: 0.88, green: 0.95, blue: 1.0).opacity(0.92),
+                                        Color.white.opacity(0.88)],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            } else {
+                OrbLibraryBackground()
+            }
+        }
         .overlay(alignment: .bottom) {
-            OrbWaterRings().padding(.bottom, 150)
+            // 水波光圈只在AI图书馆场景；原地展开不带，避免层级遮脸（第14条待确认）
+            if !embedded { OrbWaterRings().padding(.bottom, 150) }
         }
         .animation(.easeInOut(duration: 0.45), value: phase)
         .overlay(alignment: .top) { header }
@@ -119,6 +135,16 @@ struct AIOrbModeView: View {
             SettingsView()
                 .environmentObject(store)
                 .environmentObject(subscriptionStore)
+        }
+        .onAppear {
+            // 由常驻小光球点开：直接升输入框并聚焦（点击才出的同一步）
+            if embedded {
+                inputOpen = true
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    if embedded { inputFocused = true }
+                }
+            }
         }
         .onDisappear { searchTask?.cancel(); speech.stop() }
     }
@@ -151,9 +177,16 @@ struct AIOrbModeView: View {
     // 右上设置，不再有单独的「传统界面」按钮；切回传统走模式菜单。
     private var header: some View {
         HStack {
-            modeMenu
-            Spacer()
-            settingsMenu
+            if embedded {
+                Spacer()
+                Button { onClose?() } label: { topBarIcon("xmark") }
+                    .accessibilityLabel(localized("关闭"))
+                    .accessibilityIdentifier("ai_orb_embedded_close")
+            } else {
+                modeMenu
+                Spacer()
+                settingsMenu
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
@@ -183,6 +216,11 @@ struct AIOrbModeView: View {
                 Label(localized("AI图书馆"), systemImage: "checkmark")
             }
             .disabled(true)
+            Divider()
+            // AI开关：开则小光球在任意界面常驻（AI图书馆只是场景模式）
+            Toggle(isOn: $aiOrbEnabled) {
+                Label(localized("AI小光球"), systemImage: "sparkles")
+            }
         } label: {
             topBarIcon("sparkles")
         }

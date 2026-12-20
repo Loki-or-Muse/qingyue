@@ -322,6 +322,7 @@ struct HomeView: View {
     @AppStorage("coverflowCustomColor") private var coverflowCustomColor = "F7FAF7"
     @State private var showCoverflowColorPicker = false
     @AppStorage("qingyueInterfaceMode") private var interfaceMode = "traditional"
+    @AppStorage("qingyueAIOrbEnabled") private var aiOrbEnabled = false
     private var isGridMode: Bool { layoutMode == "grid" }
     @AppStorage(BookSortOrder.storageKey) private var sortOrder = BookSortOrder.manual.rawValue
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -982,6 +983,12 @@ struct HomeView: View {
                 interfaceMode = "ai"
             } label: {
                 Label(localized("AI图书馆"), systemImage: "sparkles")
+            }
+            Divider()
+            // AI开关（2026-12-20 qianliu）：AI是开关任意界面出现，
+            // AI图书馆只是场景模式；开则小光球常驻任意模式/界面，默认关。
+            Toggle(isOn: $aiOrbEnabled) {
+                Label(localized("AI小光球"), systemImage: "sparkles")
             }
             .pickerStyle(.inline)
             .labelsHidden()
