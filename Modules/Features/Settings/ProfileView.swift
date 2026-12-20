@@ -7,9 +7,8 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
     @Bindable private var gs = GlobalSettings.shared
-    /// 來源配置管理, 模組 and its pages, and 聚合設定 push `ExploreNavigationRoute` values. A page
-    /// opened by `navigationDestination(isPresented:)` on a stack without a path is pushed again on
-    /// top of a value pushed after it (模組 reappeared over 測試倉庫), so each is a value.
+    /// 设置栈是无 path 的 NavigationStack、入口全是 destination 型；这里禁用
+    /// value 型链接（目标会被压在二级页底下，点返回才露出来，2026-12-20 实测）。
     /// 模組's 新增模組 (its toolbar), presented from this root: the one place a module is added.
     @StateObject private var moduleFlow = RuleModuleAddFlow()
     @State private var showDownloadManager = false
@@ -147,9 +146,8 @@ struct SettingsView: View {
             }
             // Back from 外觀主題: its 淺色／深色 preview ends here.
             .onAppear { gs.endAppearanceSlotPreview() }
-            // 來源配置管理, 模組 and 聚合設定 are `ExploreNavigationRoute` values, as are 模組's own
-            // pages (官方模組, 匯入的模組, a repository, a module). None of them opens a source's
-            // page, the one route that goes out to the browser, so this stack has no browser to open.
+            // 保留 explore 路由注册：书源页内部若再 push explore 路由仍能落页；
+            // 但设置自己的入口一律 destination 型，不用 value 型（见 sourceRows）。
             .exploreRouteDestinations(openBrowser: { _ in })
             #if DEBUG
             // Screenshot/driver hook: `-open-diagnostics` pushes 診斷紀錄 straight
@@ -258,10 +256,12 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var sourceRows: some View {
-                    // 返回层级修复（2026-12-20）：二级页是 NavigationLink destination
-                    // 不在 path 里，path.append 会越过它、返回直跳设置首页。
-                    // 改 NavigationLink(value:) 让系统按栈返回上一层。
-                    NavigationLink(value: ExploreNavigationRoute.sourceManager) {
+                    // 跳转修复（2026-12-20 根因更正）：一级/二级是 destination 型、
+                    // 不在 path 里，value 型目标被压在书源设置页底下，点返回才露。
+                    // 两处改 destination 型，与同页其他行一致，点完立即进、逐层返回。
+                    NavigationLink {
+                        BookSourceListView()
+                    } label: {
                         Label(localized("书源导入"), systemImage: "books.vertical.fill")
                             .foregroundColor(DSColor.textPrimary)
                             .labelStyle(IconConsistentLabelStyle())
@@ -279,7 +279,9 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("settings_remote_libraries")
 
-                    NavigationLink(value: ExploreNavigationRoute.aggregationSettings) {
+                    NavigationLink {
+                        AggregationSettingsView()
+                    } label: {
                         Label(localized("聚合設定"), systemImage: "square.stack.3d.up.fill")
                             .foregroundColor(DSColor.textPrimary)
                             .labelStyle(IconConsistentLabelStyle())
