@@ -981,7 +981,7 @@ struct HomeView: View {
             Button {
                 interfaceMode = "ai"
             } label: {
-                Label(localized("AI 模式"), systemImage: "sparkles")
+                Label(localized("AI图书馆"), systemImage: "sparkles")
             }
             .pickerStyle(.inline)
             .labelsHidden()
