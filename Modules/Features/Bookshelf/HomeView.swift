@@ -333,7 +333,6 @@ struct HomeView: View {
     // 由 ShelfHeroView.onSelectionChange 回报；素材未就绪时保留上一色防闪。
     @State private var heroBook: ReadingBook?
     @State private var heroArtwork: HeroArtwork.Artwork?
-    @State private var heroCollapsed = false
     /// Hero 封面视差偏移（映匣 backdrop 同款）：只被封面层观察，滚动不重绘整页。
     @StateObject private var heroScroll = ShelfHeroScrollState()
 
@@ -1359,6 +1358,10 @@ struct HomeView: View {
                             onDelete: { bookToDelete = book },
                             onShowWork: { showWorkDetail(for: book) },
                             onTogglePin: { togglePin(book) },
+                            onBeginSelection: {
+                                selectedBookIds = [book.id]
+                                withAnimation(reduceMotion ? nil : DSAnimation.standard) { editMode = .active }
+                            },
                             swipeIsOffered: offersSwipe
                         )
                         .equatable()
@@ -1545,6 +1548,10 @@ struct HomeView: View {
                             onDelete: { bookToDelete = book },
                             onShowWork: { showWorkDetail(for: book) },
                             onTogglePin: { togglePin(book) },
+                            onBeginSelection: {
+                                selectedBookIds = [book.id]
+                                withAnimation(reduceMotion ? nil : DSAnimation.standard) { editMode = .active }
+                            },
                             onDarkPaint: onDarkPaint
                         )
                         .equatable()
@@ -1608,34 +1615,15 @@ struct HomeView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: heroArtwork?.paint) // 与 Hero backdrop 交叉淡入同节奏，染色同步
-        .overlay(alignment: .top) {
-            if showsHero, isInView, heroCollapsed, !isSelecting, let book = heroCurrentBook {
-                ShelfContinueStrip(
-                    book: book,
-                    paint: heroArtwork?.paint,
-                    onContinue: { openBook($0, from: page, tapped: nil) }
-                )
-                .padding(.horizontal, DSSpacing.lg)
-                // 顶穿安全区后 overlay 从屏幕顶算，续读条要落在导航栏下方。
-                .padding(.top, DSSpacing.sm + heroBleedInset)
-                .transition(reduceMotion ? .opacity
-                            : .move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(reduceMotion ? nil : DSAnimation.standard, value: heroCollapsed)
         .modifier(HeroScrollGeometryReporter { offset in
             guard showsHero else { return }
             heroScroll.update(offset: offset, heroHeight: heroHeight + heroBleedInset)
-            let collapsed = offset > (heroHeight + heroBleedInset) * 0.55
-            if collapsed != heroCollapsed { heroCollapsed = collapsed }
         })
         .onPreferenceChange(HeroScrollOffsetKey.self) { minY in
             // iOS 18+ 只认 onScrollGeometryChange 直报（同发现页）：两路
             // 同时报偏移数值/时序不一致，下拉回弹时封面缩放会抖一下。
             guard #unavailable(iOS 18.0), showsHero else { return }
             heroScroll.update(offset: -minY, heroHeight: heroHeight + heroBleedInset)
-            let collapsed = minY < -(heroHeight + heroBleedInset) * 0.55
-            if collapsed != heroCollapsed { heroCollapsed = collapsed }
         }
         .accessibilityIdentifier(shelfAccessibilityIdentifier(for: page, isInView: isInView, grid: true))
         .hiddenScrollEdges()
@@ -2186,6 +2174,43 @@ struct EmptyLibraryView: View {
     }
 }
 
+/// 三模式长按菜单统一（2026-12-20 qianliu：要做就都做）：
+/// 列表/网格/Coverflow 长按都是 選取/編輯/刪除，刪除走同一确认弹窗。
+@ViewBuilder
+private func shelfBookContextMenu(
+    onBeginSelection: (() -> Void)?,
+    onEdit: @escaping () -> Void,
+    onDelete: @escaping () -> Void
+) -> some View {
+    if let onBeginSelection {
+        Button { onBeginSelection() } label: {
+            Label(localized("選取"), systemImage: "checkmark.circle")
+        }
+    }
+    Button { onEdit() } label: {
+        Label(localized("編輯"), systemImage: "pencil")
+    }
+    Button(role: .destructive) { onDelete() } label: {
+        Label(localized("刪除"), systemImage: "trash")
+    }
+}
+
+/// 阅读进度胶囊三模式统一：网格同款蓝胶囊，Coverflow 封面/网格共用。
+@ViewBuilder
+private func shelfProgressBadge(_ book: ReadingBook) -> some View {
+    if book.currentPosition > 0.01 && book.currentPosition < 0.99 {
+        Text("\(Int(book.currentPosition * 100))%")
+            .font(DSFont.fixed(size: 10, weight: .semibold))
+            .foregroundStyle(DSColor.textOnAccent)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(DSColor.accent.opacity(0.85))
+            .clipShape(Capsule())
+            .padding(6)
+            .allowsHitTesting(false)
+    }
+}
+
 // MARK: - Book Row (Apple Books Style)
 struct BookRow: View {
     let book: ReadingBook
@@ -2199,6 +2224,7 @@ struct BookRow: View {
     var onShowWork: (() -> Void)? = nil
     /// 置頂 / 取消置頂 (feedback #17).
     var onTogglePin: (() -> Void)? = nil
+    var onBeginSelection: (() -> Void)? = nil
     /// The list gives the row its 左滑 (置頂, 刪除), and the system hands those to VoiceOver.
     /// When it does not (`BookshelfRowSwipe`), or the row is not in that list, the row offers
     /// them as its own actions.
@@ -2217,11 +2243,17 @@ struct BookRow: View {
             content
         } else {
             content
+                .contextMenu {
+                    shelfBookContextMenu(onBeginSelection: onBeginSelection, onEdit: onEdit, onDelete: onDelete)
+                }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(BookshelfAccessibility.description(for: book))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { openBook() }
                 .accessibilityActions {
+                    if let onBeginSelection {
+                        Button(localized("選取")) { onBeginSelection() }
+                    }
                     if let onShowWork {
                         Button(localized("作品詳情")) { onShowWork() }
                     }
@@ -2444,6 +2476,7 @@ struct BookGridCell: View {
     var onShowWork: (() -> Void)? = nil
     /// 置頂 / 取消置頂 (feedback #17): the grid has no swipe, so its ••• offers it.
     var onTogglePin: (() -> Void)? = nil
+    var onBeginSelection: (() -> Void)? = nil
     /// 青阅 Hero 整页染色时网格文字的底色明暗：nil=主题底（原色），
     /// true=深 paint 用白字，false=浅 paint 用深字。
     var onDarkPaint: Bool? = nil
@@ -2463,16 +2496,7 @@ struct BookGridCell: View {
                         }
                     }
                     .reportBookshelfCoverFrame(into: coverFrame, onChange: onCoverFrameChange)
-                    if book.currentPosition > 0.01 && book.currentPosition < 0.99 {
-                        Text("\(Int(book.currentPosition * 100))%")
-                            .font(DSFont.fixed(size: 10, weight: .semibold))
-                            .foregroundStyle(DSColor.textOnAccent)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(DSColor.accent.opacity(0.85))
-                            .clipShape(Capsule())
-                            .padding(6)
-                    }
+                    shelfProgressBadge(book)
                 }
                 .overlay(alignment: .topLeading) {
                     if book.hasNewChapterUpdate {
@@ -2541,6 +2565,11 @@ struct BookGridCell: View {
             .gesture(TapGesture().onEnded(onToggleSelection), including: isEditing ? .all : .subviews)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contextMenu {
+            if !isEditing {
+                shelfBookContextMenu(onBeginSelection: onBeginSelection, onEdit: onEdit, onDelete: onDelete)
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(BookshelfAccessibility.description(for: book))
         .accessibilityAddTraits(isEditing && isSelected ? [.isButton, .isSelected] : .isButton)
@@ -2549,6 +2578,9 @@ struct BookGridCell: View {
         // cell's rotor actions instead — gone with the menu while selecting.
         .accessibilityActions {
             if !isEditing {
+                if let onBeginSelection {
+                    Button(localized("選取")) { onBeginSelection() }
+                }
                 if let onShowWork {
                     Button(localized("作品詳情")) { onShowWork() }
                 }
@@ -3214,6 +3246,7 @@ extension BookGridCell: @MainActor Equatable {
             && lhs.transitionNamespace == rhs.transitionNamespace
             && (lhs.onShowWork == nil) == (rhs.onShowWork == nil)
             && (lhs.onTogglePin == nil) == (rhs.onTogglePin == nil)
+            && (lhs.onBeginSelection == nil) == (rhs.onBeginSelection == nil)
             && (lhs.onCoverFrameChange == nil) == (rhs.onCoverFrameChange == nil)
             && lhs.onDarkPaint == rhs.onDarkPaint
     }
@@ -3226,6 +3259,7 @@ extension BookRow: @MainActor Equatable {
             && lhs.transitionNamespace == rhs.transitionNamespace
             && (lhs.onShowWork == nil) == (rhs.onShowWork == nil)
             && (lhs.onTogglePin == nil) == (rhs.onTogglePin == nil)
+            && (lhs.onBeginSelection == nil) == (rhs.onBeginSelection == nil)
             && (lhs.onCoverFrameChange == nil) == (rhs.onCoverFrameChange == nil)
             && lhs.swipeIsOffered == rhs.swipeIsOffered
     }
@@ -3349,6 +3383,15 @@ private struct ShelfCoverflowView: View {
                         .foregroundStyle(primaryText.opacity(0.72))
                         .lineLimit(1)
                         .padding(.top, 4)
+                    // 进度与网格/Hero 一致（2026-12-20）：Coverflow 不能没有
+                    if book.currentPosition > 0.01 {
+                        Text(book.currentPosition >= 0.99
+                             ? localized("已讀完")
+                             : localized("已读") + " \(Int(book.currentPosition * 100))%")
+                            .font(DSFont.caption)
+                            .foregroundStyle(primaryText.opacity(0.72))
+                            .padding(.top, 2)
+                    }
                     // 箭头悬浮在底栏上方（见 overlay），这里只留它一颗按钮的高度，
                     // 别再加 safeArea：overlay 已在安全区内，重复计入就是按钮下方
                     // 一大块空白（build9 用户反馈遮挡）。
@@ -3495,23 +3538,12 @@ private struct ShelfCoverflowView: View {
 
     @ViewBuilder
     private func coverContextMenu(_ book: ReadingBook) -> some View {
-        Button {
-            onBeginSelection(book)
-        } label: {
-            Label(localized("選取"), systemImage: "checkmark.circle")
-        }
-        Button {
-            onEdit(book)
-        } label: {
-            Label(localized("編輯"), systemImage: "pencil")
-        }
-        Button(role: .destructive) {
-            onDelete(book)
-        } label: {
-            Label(localized("刪除"), systemImage: "trash")
-        }
+        shelfBookContextMenu(
+            onBeginSelection: { onBeginSelection(book) },
+            onEdit: { onEdit(book) },
+            onDelete: { onDelete(book) }
+        )
     }
-
     private func gridCell(_ book: ReadingBook, width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             cover(book, width: width, height: width * 1.5)
@@ -3532,7 +3564,9 @@ private struct ShelfCoverflowView: View {
                 .truncationMode(.tail)
         }
         .frame(width: width, alignment: .leading)
-        .overlay(alignment: .topTrailing) { selectionBadge(book) }
+        .overlay(alignment: .topTrailing) {
+            if isSelecting { selectionBadge(book) } else { shelfProgressBadge(book) }
+        }
         .contentShape(Rectangle())
         .onTapGesture {
             if isSelecting { onToggleSelection(book) }
@@ -3577,7 +3611,11 @@ private struct ShelfCoverflowView: View {
                 .opacity(1 - abs(phase.value) * 0.25)
         }
         .zIndex(isSelected ? 1 : 0)
-        .overlay(alignment: .topTrailing) { selectionBadge(book) }
+        .overlay(alignment: .topTrailing) {
+            // 进度胶囊只挂居中封面：两侧封面转开，胶囊不随转会浮空
+            if isSelecting { selectionBadge(book) }
+            else if isSelected { shelfProgressBadge(book) }
+        }
         .contentShape(Rectangle())
         .contextMenu { coverContextMenu(book) }
         .onTapGesture {

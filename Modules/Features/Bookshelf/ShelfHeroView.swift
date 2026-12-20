@@ -532,90 +532,6 @@ struct ShelfHeroBackdrop: View {
     }
 }
 
-// MARK: - 折叠续读条
-
-/// 滚动折叠后常驻顶部的续读条：小封面 + 书名 + 已读% + 小「继续」，
-/// 玻璃底随 paint 明暗换装（规范九）。下一步 HomeView 折叠时挂
-/// safeAreaInset / overlay，书传当前选中本。
-struct ShelfContinueStrip: View {
-    let book: ReadingBook
-    /// 当前 paint；nil（素材未就绪）时走中性玻璃 + 系统字色。
-    var paint: CoverTint.RGB?
-    var onContinue: (ReadingBook) -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    private var isLightPage: Bool {
-        paint.map { CoverTint.luminance($0) >= 0.58 } ?? (colorScheme == .light)
-    }
-    private var primaryText: Color {
-        paint == nil ? DSColor.textPrimary
-            : (isLightPage ? ShelfHeroStyle.darkText : .white)
-    }
-    private var secondaryText: Color { primaryText.opacity(0.72) }
-
-    var body: some View {
-        Button { onContinue(book) } label: {
-            HStack(spacing: DSSpacing.md) {
-                BookshelfCoverStyle.artwork(
-                    for: book, colorScheme: colorScheme,
-                    displaySize: CGSize(width: 34, height: 51)
-                )
-                .frame(width: 34, height: 51)
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.sm, style: .continuous))
-                .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: DSSpacing.xxs) {
-                    Text(book.title)
-                        .font(DSFont.subheadline.weight(.semibold))
-                        .foregroundStyle(primaryText)
-                        .lineLimit(1)
-                    Text(book.currentPosition >= 0.99
-                         ? localized("已读完")
-                         : localized("已读") + " \(Int(book.currentPosition * 100))%")
-                        .font(DSFont.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(secondaryText)
-                }
-                Spacer(minLength: DSSpacing.sm)
-                // 小「继续」玻璃 pill（规范五：高 32，13pt）。
-                Text(localized("继续"))
-                    .font(DSFont.fixed(size: 13, weight: .semibold))
-                    .foregroundStyle(primaryText)
-                    .padding(.horizontal, DSSpacing.md)
-                    .frame(height: 32)
-                    .background(primaryText.opacity(0.16), in: Capsule())
-            }
-            .padding(.horizontal, DSSpacing.md)
-            .padding(.vertical, DSSpacing.sm)
-            .background { stripBackground }
-            .contentShape(RoundedRectangle(cornerRadius: DSRadius.xl, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(localized("继续读") + "《\(book.title)》")
-    }
-
-    /// 玻璃底：材质 + paint 薄染 + 1px 高光边；Reduce Transparency 时
-    /// 降级不透明底（规范四），不许半透明糊字。
-    @ViewBuilder
-    private var stripBackground: some View {
-        let shape = RoundedRectangle(cornerRadius: DSRadius.xl, style: .continuous)
-        if reduceTransparency {
-            shape.fill(paint?.color ?? DSColor.surface)
-                .overlay { shape.strokeBorder(DSColor.separator, lineWidth: 1) }
-        } else {
-            shape.fill(.ultraThinMaterial)
-                .overlay {
-                    if let paint { shape.fill(paint.color.opacity(0.35)) }
-                }
-                .overlay {
-                    shape.strokeBorder(primaryText.opacity(0.18), lineWidth: 1)
-                }
-        }
-    }
-}
-
 // MARK: - 共用样式
 
 private enum ShelfHeroStyle {
@@ -635,12 +551,4 @@ private enum ShelfHeroStyle {
     )
 }
 
-#Preview("续读条") {
-    ShelfContinueStrip(
-        book: ReadingBook(title: "归零拾荒人", author: "陈情难缺", contentFilename: "a.txt"),
-        paint: CoverTint.RGB(red: 0.12, green: 0.30, blue: 0.27),
-        onContinue: { _ in }
-    )
-    .padding()
-}
 #endif
