@@ -71,6 +71,8 @@ struct OnlineBookSourceSwitch {
         // Neither used to be reset by anything short of deleting the book and adding it again.
         await chapterFetcher?.resetFailureBudget(for: bookId)
         store.clearAutomaticQuarantine(bookId: bookId)
+        // 主源骨架变了：补章停跑并重置状态，候选保留待下次阅读重跑。
+        MultiSourceCompletionCoordinator.shared.sourceDidSwitch(bookId: bookId)
 
         let newRefs = store.readingBook(id: bookId)?.onlineChapters ?? []
         if let before {

@@ -1542,6 +1542,8 @@ class BookStore: @MainActor ObservableObject, BookProvider {
     }
 
     func delete(bookId: UUID) {
+        // 补章停跑，状态与候选随书一起清掉，不留孤儿进度。
+        MultiSourceCompletionCoordinator.shared.bookDeleted(bookId: bookId)
         // The versions kept beside a shelf book (`ShelfVersionSwitch`) are the same work, and only
         // its 換源 lists them: deleting the book deletes them. A merge relinks them first
         // (`ShelfWorkMerger.absorb`).
