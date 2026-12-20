@@ -113,7 +113,9 @@ struct SettingsView: View {
                 }
             .softScrollEdges()
             .themedAppSurface(for: .settings)
-            .rootTabTitle(localized("设置"), onScroll: .minimizesBar)
+            // 标题统一（2026-12-20 qianliu）：与搜索页一致的居中小标题，
+            // 不再左上大字；书架/发现无标题（底栏已写明）。
+            .rootTabTitle(localized("设置"), onScroll: .minimizesBar, showsTitle: false, centeredTitle: true)
             .toolbar {
                 // 右上中/EN：语言从外观里拆出来放首页右上，点选切换，
                 // 重开 App 生效（AppleLanguages）。
