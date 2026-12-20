@@ -141,9 +141,8 @@ struct ContentView: View {
             .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
             .zIndex(1)
         } else {
-            // 常驻小球与AI图书馆同一套分层骨骼（compact 只漂浮眨眼）
-            OrbLayeredView(phase: .idle, compact: true)
-                .frame(width: 72, height: 85)
+            OrbV8View(motion: .idle, face: .happy, compact: true)
+                .frame(width: 88, height: 97)
                 .shadow(color: Color.cyan.opacity(0.35), radius: 12, y: 6)
                 .padding(.trailing, 16)
                 .padding(.bottom, 96)
