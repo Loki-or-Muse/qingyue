@@ -57,6 +57,7 @@ private struct BookReaderContent: View {
     // push, feeding navigation layout back into this entire reader hierarchy.
     // Use the same stable presentation binding as ReaderView itself.
     @Environment(\.presentationMode) private var presentationMode
+    @Environment(\.scenePhase) private var scenePhase
     @State private var resourceOwnerID = UUID()
     @State private var remoteReady = false
     /// A book converted at import is brought up to this build's converter before it opens.
@@ -166,8 +167,14 @@ private struct BookReaderContent: View {
                 }
             }
             handAudiobookToNowPlayingBar()
+            startMultiSourceCompletionIfNeeded()
         }
         .onChange(of: isAudiobook) { _, _ in handAudiobookToNowPlayingBar() }
+        .onChange(of: scenePhase) { _, phase in
+            // 切后台回来：补章若被系统中断，借这次前台恢复（策略内含冷却，
+            // 不会每次切回来都重打源站）。
+            if phase == .active { startMultiSourceCompletionIfNeeded() }
+        }
         .onDisappear {
             AutoResumeReading.shared.readerDisappeared(bookID: bookId)
             let releasedLastReader = ReadingResourceUsage.shared.release(bookID: bookId, ownerID: resourceOwnerID)
@@ -179,6 +186,15 @@ private struct BookReaderContent: View {
             }
             CrashContext.breadcrumb("close reader")
         }
+    }
+
+    /// 开始读时后台补章（挚阅式）：候选在导入时已留存，这里只触发/恢复，
+    /// 优先中心是保存的阅读位置。非书架/非书源文本书在协调器内直接跳过。
+    private func startMultiSourceCompletionIfNeeded() {
+        guard let book else { return }
+        let center = dependencies.readingPositionStore
+            .loadSync(for: bookId.uuidString)?.spineIndex
+        MultiSourceCompletionCoordinator.shared.readerDidOpen(book: book, center: center)
     }
 
     private func closeReader() {

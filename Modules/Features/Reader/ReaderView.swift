@@ -2235,6 +2235,19 @@ struct ReaderView: View {
                 .zIndex(52)
             }
 
+            if showBars {
+                // 多源补章进度 pill：只随菜单栏出现，不遮正文、不弹窗。
+                MultiSourceCompletionReaderPill(
+                    bookId: bookId,
+                    colorScheme: readerTheme == .night ? .dark : .light
+                )
+                .padding(.top, 64)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .zIndex(53)
+            }
+
             if let toast = bookmarkToast {
                 // A banner at the top, just under the Dynamic Island: the status bar
                 // is hidden while reading, so that band is free. With the chrome up it
@@ -2620,7 +2633,12 @@ struct ReaderView: View {
                 .onReceive(AIChapterTranslationService.shared.updates) { chapter in
                     applyTranslationUpdate(chapter)
                 }
-                .onChanged(of: currentChapterIndex) { _ in translationChapterDidChange() }
+                .onChanged(of: currentChapterIndex) { chapter in
+                    translationChapterDidChange()
+                    // 补章优先中心随阅读走：追上缺章时下一个槽位先补脚下这章。
+                    MultiSourceCompletionCoordinator.shared.noteReadingChapter(
+                        bookId: bookId, chapterIndex: chapter)
+                }
                 .onChanged(of: scrollVisibleChapter) { _ in translationChapterDidChange() }
                 .onChanged(of: epubRenderer.isCoreTextReady) { _ in translateVisibleChapterIfNeeded() }
                 // A chapter's text is only there once it is laid out: paged mode lands on a
