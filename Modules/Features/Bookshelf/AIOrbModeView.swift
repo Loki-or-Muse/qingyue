@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import Foundation
+import os
 import PhotosUI
 import Speech
 import SwiftUI
@@ -409,15 +410,19 @@ struct AIOrbModeView: View {
         }
         // 全源流式搜索（复用普通搜索 fan-out），45 秒真超时竞速
         let deadline = Date().addingTimeInterval(45)
-        var hits: [OnlineBook] = []
+        // 锁盒子收集命中：sending 闭包不能捕获可变 var（data race），
+        // 超时取消后已搜到的也保留在盒子里。
+        let hitsBox = OSAllocatedUnfairLock(initialState: [OnlineBook]())
         let fanOut = BookSourceSearchFanOut(
             concurrency: NetworkSearchSettings.clampedConcurrency(GlobalSettings.shared.searchConcurrency),
             timeout: 20)
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { @MainActor in
+            // 不标 @MainActor：fanOut 本身 MainActor 隔离，await 会自动跳转；
+            // 标了反而让闭包成 strongly transferred、捕获全成 data race。
+            group.addTask {
                 await fanOut.run(query: title, sources: sources,
                                  request: .firstPage(onBatch: { _, _ in })) { _, answer in
-                    hits.append(contentsOf: answer.books)
+                    hitsBox.withLock { $0.append(contentsOf: answer.books) }
                     return Date() < deadline && !Task.isCancelled
                 }
             }
@@ -428,6 +433,7 @@ struct AIOrbModeView: View {
             group.cancelAll()
         }
         guard !Task.isCancelled else { return }
+        let hits = hitsBox.withLock { $0 }
         let ranked = hits.sorted { score($0, title) > score($1, title) }
         var tocFailures = 0
         for book in ranked.prefix(24) {
