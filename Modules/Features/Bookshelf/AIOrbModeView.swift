@@ -6,7 +6,8 @@ import Speech
 import SwiftUI
 import UIKit
 
-// 青阅 AI 模式（2026-12-19）：纯 AI 小光球界面，与传统界面双模式。
+// 青阅 AI图书馆（2026-12-20 改名）：AI 是开关任意界面出现，
+// 图书馆是契合小光球的沉浸场景模式，与列表/网格/Coverflow 同级。
 // 球体用渐变/高光分层渲染 + 耳朵眼睛代码动画（部分渲染，不用序列帧，
 // 防白边闪烁残影）；翻找扫描眼、找到耳朵交叉碰撞、递书点封面进阅读；
 // 输入框贴键盘、小球在键盘上方；先给 10–20 章可读，后台多源补全完整目录。
@@ -15,6 +16,9 @@ struct AIOrbModeView: View {
     @EnvironmentObject private var store: BookStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
     @AppStorage("qingyueInterfaceMode") private var interfaceMode = "traditional"
+    @AppStorage("bookLayoutMode") private var layoutMode = "grid"
+    @State private var showAddSheet = false
+    @State private var showAllSettings = false
     @State private var query = ""
     @State private var phase: Phase = .idle
     @State private var statusText = "回来啦，今天想看什么书？"
@@ -64,17 +68,31 @@ struct AIOrbModeView: View {
                     orbBlock
                     if phase == .deliver, let book = foundBook {
                         deliverCard(book)
+                        Button {
+                            openFoundBook()
+                        } label: {
+                            Text("开始阅读")
+                                .font(.headline)
+                                .foregroundStyle(Color(red: 0.11, green: 0.35, blue: 0.62))
+                                .frame(width: 220, height: 52)
+                        }
+                        .modifier(OrbLiquidGlassCapsule())
+                        .padding(.top, 14)
+                        .transition(.opacity)
                     }
                     Spacer(minLength: 0)
-                        .frame(height: proxy.size.height * 0.20)
+                        .frame(height: proxy.size.height * (phase == .deliver ? 0.04 : 0.20))
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .background { OrbLibraryBackground() }
-        .overlay(alignment: .bottom) { OrbWaterRings().padding(.bottom, 150) }
-        .overlay(alignment: .topTrailing) { header }
+        .overlay(alignment: .bottom) {
+            OrbWaterRings().padding(.bottom, 150)
+        }
+        .animation(.easeInOut(duration: 0.45), value: phase)
+        .overlay(alignment: .top) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { dock }
         .onChange(of: pickerItem) { _, item in
             Task { await recognizeScreenshot(item) }
@@ -90,6 +108,16 @@ struct AIOrbModeView: View {
                     .environmentObject(subscriptionStore)
                     .environment(\.appDependencies, .live)
             }
+        }
+        .sheet(isPresented: $showAddSheet) {
+            AdaptiveSheetContainer(maxWidth: DSLayout.readableListWidth) {
+                AddBookView().environmentObject(store)
+            }
+        }
+        .sheet(isPresented: $showAllSettings) {
+            SettingsView()
+                .environmentObject(store)
+                .environmentObject(subscriptionStore)
         }
         .onDisappear { searchTask?.cancel(); speech.stop() }
     }
@@ -118,25 +146,78 @@ struct AIOrbModeView: View {
         .padding(.top, 6)
     }
 
+    // 顶栏一致性（2026-12-20 qianliu）：四模式顶栏一样——左上模式切换、
+    // 右上设置，不再有单独的「传统界面」按钮；切回传统走模式菜单。
     private var header: some View {
-        Button {
-            speech.stop()
-            searchTask?.cancel()
-            interfaceMode = "traditional"
-        } label: {
-            Text("传统界面")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color(red: 0.17, green: 0.37, blue: 0.57))
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-                .background(Color.white.opacity(0.55), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.95), lineWidth: 1))
-                .contentShape(Capsule())
+        HStack {
+            modeMenu
+            Spacer()
+            settingsMenu
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("切换到传统界面")
         .padding(.horizontal, 20)
         .padding(.top, 10)
+    }
+
+    private func topBarIcon(_ systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(DSFont.toolbarIcon)
+            .foregroundStyle(Color(red: 0.11, green: 0.23, blue: 0.37))
+            .frame(width: 44, height: 44)
+            .modifier(OrbLiquidGlassCircle())
+            .contentShape(Circle())
+    }
+
+    private var modeMenu: some View {
+        Menu {
+            Button { switchToTraditional(layout: "list") } label: {
+                Label("List", systemImage: "list.bullet")
+            }
+            Button { switchToTraditional(layout: "grid") } label: {
+                Label("Gallery", systemImage: "square.grid.2x2")
+            }
+            Button { switchToTraditional(layout: "coverflow") } label: {
+                Label("Coverflow", systemImage: "rectangle.on.rectangle.angled")
+            }
+            Button {} label: {
+                Label(localized("AI图书馆"), systemImage: "checkmark")
+            }
+            .disabled(true)
+        } label: {
+            topBarIcon("sparkles")
+        }
+        .accessibilityLabel(localized("書架樣式"))
+        .accessibilityIdentifier("ai_layout_style_menu")
+    }
+
+    private func switchToTraditional(layout: String) {
+        speech.stop()
+        searchTask?.cancel()
+        layoutMode = layout
+        interfaceMode = "traditional"
+    }
+
+    // 设置菜单与传统一致的第一/第二项；选取/排序等书架专属项不在 AI 界面出现。
+    private var settingsMenu: some View {
+        Menu {
+            Button {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showAddSheet = true
+                }
+            } label: {
+                Label(localized("本地导入"), systemImage: "folder")
+            }
+            Button {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showAllSettings = true
+                }
+            } label: {
+                Label(localized("全部设置"), systemImage: "gearshape")
+            }
+        } label: {
+            topBarIcon("gearshape")
+        }
+        .accessibilityLabel(localized("设置"))
+        .accessibilityIdentifier("ai_settings_menu")
     }
 
     private var orbBlock: some View {
@@ -171,7 +252,7 @@ struct AIOrbModeView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .shadow(radius: 12, y: 6)
                 Text(book.name).font(.headline).lineLimit(1)
-                Text("\(book.author) · \(book.sourceName) · 点封面开始阅读")
+                Text("\(book.author) · \(book.sourceName)")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -236,8 +317,8 @@ struct AIOrbModeView: View {
         }
         .padding(8)
         .padding(.leading, 8)
-        .background(Color.white.opacity(0.78), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.98), lineWidth: 1))
+        // 输入框液态玻璃（2026-12-20 qianliu）：同书架玻璃按钮/搜索框材质
+        .modifier(OrbLiquidGlassCapsule())
         .shadow(color: Color(red: 0.35, green: 0.67, blue: 0.94).opacity(0.25), radius: 12, y: 4)
     }
 
@@ -323,7 +404,7 @@ struct AIOrbModeView: View {
         let sources = BookSourceStore.shared.enabledSources
         guard !sources.isEmpty else {
             phase = .idle
-            statusText = "还没有可用书源，先去传统界面加书源"
+            statusText = "还没有可用书源，先从右上设置加书源"
             return
         }
         // 全源流式搜索（复用普通搜索 fan-out），45 秒真超时竞速
@@ -444,6 +525,46 @@ struct AIOrbModeView: View {
             phase = .idle
             statusText = "截图里没认出书名"
         }
+    }
+}
+
+// MARK: - 液态玻璃材质（同 BookSearchView 搜索框/书架玻璃按钮）
+// iOS 26 用 glassEffect 真液态玻璃，旧系统退 regularMaterial；
+// 蓝白色系，不带绿色。
+
+private struct OrbLiquidGlassCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.95), lineWidth: 1))
+        }
+        #else
+        content
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.95), lineWidth: 1))
+        #endif
+    }
+}
+
+private struct OrbLiquidGlassCircle: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            content
+                .background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.95), lineWidth: 1))
+        }
+        #else
+        content
+            .background(.regularMaterial, in: Circle())
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.95), lineWidth: 1))
+        #endif
     }
 }
 
