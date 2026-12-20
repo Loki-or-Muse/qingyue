@@ -525,6 +525,7 @@ final class MultiSourceCompletionCoordinator: ObservableObject {
 
         let previousStatus = statuses[book.id]
         let cumulativeFilledBySource = previousStatus?.filledBySource ?? [:]
+        let centers = centers
         updateStatus(for: book) { status in
             status.phase = .runningMain
             status.totalChapters = readableChapterCount(book)
@@ -537,7 +538,6 @@ final class MultiSourceCompletionCoordinator: ObservableObject {
         }
         persist(force: true)
 
-        let centers = centers
         let bookId = book.id
         let engine = MultiSourceCompletionEngine()
         let report = await engine.complete(
