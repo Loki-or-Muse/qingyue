@@ -311,6 +311,15 @@ struct OnlineBookView: View {
                     action: { openReader(chapterIndex: chapter.index) }
                 )
             }
+            if alreadyInShelf, let addedBookId {
+                // 多源补章可见状态：进度/来源/仍缺数，不弹窗打断。
+                MultiSourceCompletionStatusView(bookId: addedBookId) {
+                    if let book = completionBookSnapshot(id: addedBookId) {
+                        MultiSourceCompletionCoordinator.shared.resume(
+                            book: book, center: resumeChapterIndex)
+                    }
+                }
+            }
             if onContinueReading == nil {
                 BookDetailReviewsSection(reviews: reviews.reviews, onShowAll: { pushed = .reviews($0) })
                 BookDetailRelatedSection(
@@ -453,6 +462,13 @@ struct OnlineBookView: View {
         }
         .onAppear {
             checkAlreadyInShelf()
+            // 已在书架的书从搜索打开：候选还没留存过就补留存一次。
+            if alreadyInShelf, let addedBookId,
+               MultiSourceCompletionCoordinator.shared.status(for: addedBookId) == nil,
+               let book = completionBookSnapshot(id: addedBookId) {
+                MultiSourceCompletionCoordinator.shared.noteImported(
+                    book: book, origins: searchBook?.origins ?? [])
+            }
             if chapters.isEmpty { Task { await loadTOC() } }
         }
         .task(id: shelvedCopy?.id) { copySidecar = shelvedCopy.map(bookStore.copyIntroValues(of:)) ?? [] }
@@ -984,6 +1000,16 @@ struct OnlineBookView: View {
         alreadyInShelf = false
     }
 
+    /// 带目录的书快照，供补章协调器用（书架记录本身不带目录；
+    /// 目录还没落库时用本页刚拉到的）。
+    private func completionBookSnapshot(id: UUID) -> ReadingBook? {
+        guard var book = bookStore.readingBook(id: id) else { return nil }
+        if book.onlineChapters?.isEmpty != false {
+            book.onlineChapters = chapters
+        }
+        return book
+    }
+
     /// Add to shelf without opening the reader. A work already on the shelf from another
     /// source is not added twice: that book switches to this source (`ShelfWorkService`), and
     /// this page then shows it as on the shelf and continues it.
@@ -999,6 +1025,11 @@ struct OnlineBookView: View {
                 guard isCurrentRequest(requestBook) else { return }
                 addedBookId = outcome.book.id
                 alreadyInShelf = true
+                // 搜索聚合的同书多源候选随导入留存，开始读时后台补章。
+                if let book = completionBookSnapshot(id: outcome.book.id) {
+                    MultiSourceCompletionCoordinator.shared.noteImported(
+                        book: book, origins: searchBook?.origins ?? [])
+                }
                 if case .alreadyOnShelf = outcome { return }
                 SourceCallBackService.notify(.addBookShelf, book: outcome.book)
             } catch {
@@ -1056,6 +1087,11 @@ struct OnlineBookView: View {
                 temporaryReaderBookId = nil
                 addedBookId = shelved.id
                 alreadyInShelf = true
+                if let book = completionBookSnapshot(id: shelved.id) {
+                    let coordinator = MultiSourceCompletionCoordinator.shared
+                    coordinator.noteImported(book: book, origins: searchBook?.origins ?? [])
+                    coordinator.readerDidOpen(book: book, center: resumeChapterIndex)
+                }
                 SourceCallBackService.notify(.addBookShelf, book: shelved)
             } catch {
                 tocError = error.localizedDescription
@@ -1101,6 +1137,11 @@ struct OnlineBookView: View {
                 chapters: chapters,
                 runtimeVariables: tocRuntimeVariables
             )
+            // 开始读前把搜索候选留存到书名下，阅读入口负责触发补章。
+            if let book = completionBookSnapshot(id: existingId) {
+                MultiSourceCompletionCoordinator.shared.retainCandidates(
+                    origins: searchBook?.origins ?? [], for: book)
+            }
             temporaryReaderBookId = nil
             targetBookId = existingId
         } else {
