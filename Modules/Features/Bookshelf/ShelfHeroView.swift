@@ -412,7 +412,7 @@ private struct HeroBackdropParallaxBody<Content: View>: View {
             .scaleEffect(1 + max(0, -offset) / max(height, 1), anchor: .top)
             .offset(y: -max(0, offset) * 0.78)
             .opacity(offset <= 0 ? 1
-                     : max(0, 1 - max(0, offset - height * 0.45) / (height * 0.55)))
+                     : Double(max(0, 1 - max(0, offset - height * 0.45) / (height * 0.55))))
     }
 }
 

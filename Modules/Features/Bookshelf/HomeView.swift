@@ -311,13 +311,14 @@ struct HomeView: View {
     @State private var groupRenameText = ""
     /// Pushed rather than presented: a sheet asked for from a menu action can be dropped on iOS 17.
     @State private var showBookshelfOrganizer = false
+    @State private var showAllSettings = false
     @State private var showAIPaywall = false
     @ObservedObject private var subscription = SubscriptionStore.shared
     // 青阅 1.0（2026-12-14 用户拍板）：默认网格，Hero 只在网格「全部」页；
     // 已存过偏好的老用户保持其选择，列表模式无 Hero。
     /// 书架布局：网格（默认）/ 列表 / Coverflow，可切换并记住。
     @AppStorage("bookLayoutMode") private var layoutMode = "grid"
-    @AppStorage("coverflowBackground") private var coverflowBackground = "custom"
+    @AppStorage("coverflowBackground") private var coverflowBackground = "white"
     @AppStorage("coverflowCustomColor") private var coverflowCustomColor = "F7FAF7"
     @State private var showCoverflowColorPicker = false
     @AppStorage("qingyueInterfaceMode") private var interfaceMode = "traditional"
@@ -808,6 +809,11 @@ struct HomeView: View {
             .sheet(isPresented: $showScreenshotImport) {
                 ScreenshotImportView().environmentObject(store)
             }
+            .sheet(isPresented: $showAllSettings) {
+                SettingsView()
+                    .environmentObject(store)
+                    .environmentObject(subscription)
+            }
             .sheet(isPresented: $showCoverflowColorPicker) {
                 CoverflowColorPickerSheet(hex: $coverflowCustomColor)
                     .presentationDetents([.height(220)])
@@ -941,49 +947,6 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private var addBookMenu: some View {
-        if MenuModalPresentationPolicy.requiresDismissalSequencedChooser {
-            Button {
-                legacyImportSequence.cancel()
-                showLegacyImportChooser = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(DSFont.toolbarIcon)
-                    .foregroundStyle(heroChromeColor ?? DSColor.textPrimary)
-                    .foregroundStyle(heroChromeColor ?? DSColor.textPrimary)
-            }
-            .accessibilityLabel(localized("添加書籍"))
-            .accessibilityIdentifier("home_add_book")
-        } else {
-            Menu {
-                Button {
-                    addSheetSessionID = UUID()
-                    showAddSheet = true
-                } label: {
-                    Label(localized("從本地匯入"), systemImage: "folder")
-                }
-                Button {
-                    showCalibreWireless = true
-                } label: {
-                    Label(localized("電腦傳書"), systemImage: "desktopcomputer")
-                }
-                Button {
-                    showScreenshotImport = true
-                } label: {
-                    Label(localized("截圖掃描匯入"), systemImage: "text.viewfinder")
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(DSFont.toolbarIcon)
-                    .foregroundStyle(heroChromeColor ?? DSColor.textPrimary)
-                    .foregroundStyle(heroChromeColor ?? DSColor.textPrimary)
-            }
-            .accessibilityLabel(localized("添加書籍"))
-            .accessibilityIdentifier("home_add_book")
-            .id("\(Locale.autoupdatingCurrent.identifier)_add_menu")
-        }
-    }
-
     /// Without Pro: marked, and opens the paywall. On iOS 17 a menu cannot open a sheet
     /// (Technotes/iOS17MenuModalPresentation.md), so there it pushes the organizer, whose
     /// 開始整理 opens the paywall instead.
@@ -1015,24 +978,21 @@ struct HomeView: View {
                 Label("Gallery", systemImage: "square.grid.2x2").tag("grid")
                 Label("Coverflow", systemImage: "rectangle.on.rectangle.angled").tag("coverflow")
             }
+            Button {
+                interfaceMode = "ai"
+            } label: {
+                Label(localized("AI 模式"), systemImage: "sparkles")
+            }
             .pickerStyle(.inline)
             .labelsHidden()
             if layoutMode == "coverflow" {
                 Divider()
                 Picker("", selection: $coverflowBackground) {
+                    Label(localized("默认白色"), systemImage: "circle").tag("white")
                     Label(localized("封面染色"), systemImage: "paintpalette").tag("dye")
-                    Label(localized("自定义背景"), systemImage: "paintbrush").tag("custom")
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
-                if coverflowBackground == "custom" {
-                    Button {
-                        showCoverflowColorPicker = true
-                    } label: {
-                        Label(localized("背景颜色"), systemImage: "circle.fill")
-                    }
-                    .tint(Color(hexString: coverflowCustomColor))
-                }
             }
         } label: {
             Image(systemName: layoutMode == "list" ? "list.bullet"
@@ -1046,22 +1006,35 @@ struct HomeView: View {
         .id("\(Locale.autoupdatingCurrent.identifier)_layout_menu")
     }
 
-    private var bookshelfOptionsMenu: some View {
+    /// 右上设置合并（2026-12-20）：… 和 + 合并统一为设置；
+    /// 点开第一本地导入、第二全部设置；选择/排序/AI整理归位到此菜单，
+    /// 电脑传书/截图导入进设置的数据管理。
+    private var settingsMenu: some View {
         Menu {
+            Button {
+                // iOS 17 Menu 触发 sheet 需等菜单收起（MenuModalPresentationPolicy 同因）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    addSheetSessionID = UUID()
+                    showAddSheet = true
+                }
+            } label: {
+                Label(localized("本地导入"), systemImage: "folder")
+            }
+            Button {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showAllSettings = true
+                }
+            } label: {
+                Label(localized("全部设置"), systemImage: "gearshape")
+            }
+            Divider()
             Button {
                 withAnimation(reduceMotion ? nil : DSAnimation.standard) { editMode = .active }
             } label: {
                 Label(localized("選取"), systemImage: "checkmark.circle")
             }
             organizerMenuItem
-            Button {
-                interfaceMode = "ai"
-            } label: {
-                Label(localized("AI 界面"), systemImage: "sparkles")
-            }
-
             Divider()
-
             Picker("", selection: $sortOrder) {
                 Text(localized("最近閱讀")).tag(BookSortOrder.recentlyRead.rawValue)
                 Text(localized("書名")).tag(BookSortOrder.title.rawValue)
@@ -1071,12 +1044,12 @@ struct HomeView: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Image(systemName: "ellipsis")
+            Image(systemName: "gearshape")
                 .font(DSFont.toolbarIcon)
                 .foregroundStyle(heroChromeColor ?? DSColor.textPrimary)
         }
-        .accessibilityIdentifier("home_options_menu")
-        .id("\(Locale.autoupdatingCurrent.identifier)_menu")
+        .accessibilityLabel(localized("设置"))
+        .accessibilityIdentifier("home_settings_menu")
     }
 
     // MARK: - Toolbar
@@ -1159,17 +1132,7 @@ struct HomeView: View {
                 layoutStyleMenu
             }
             ToolbarItem(placement: .navigationBarTrailing) {
-                bookshelfOptionsMenu
-            }
-            if addsBooks {
-                #if compiler(>=6.2)
-                if #available(iOS 26.0, *) {
-                    ToolbarSpacer(.fixed, placement: .navigationBarTrailing)
-                }
-                #endif
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    addBookMenu
-                }
+                settingsMenu
             }
         }
     }
@@ -3323,7 +3286,7 @@ private struct ShelfCoverflowView: View {
     /// 居中封面染色：背景随居中本 paint 联动（与 Hero 同取色/缓存）。
     @State private var paints: [UUID: HeroArtwork.Artwork] = [:]
     @State private var selectedCoverImage: UIImage?
-    @AppStorage("coverflowBackground") private var coverflowBackground = "custom"
+    @AppStorage("coverflowBackground") private var coverflowBackground = "white"
     @AppStorage("coverflowCustomColor") private var coverflowCustomColor = "F7FAF7"
 
     private var books: [ReadingBook] { entries.compactMap(\.book) }
@@ -3454,7 +3417,7 @@ private struct ShelfCoverflowView: View {
                 // 背景二选一：白色浅色（默认）/ 随居中封面染色，••• 菜单切换。
                 (coverflowBackground == "dye"
                     ? (selectedPaint?.color ?? DSColor.background)
-                    : Color(hexString: coverflowCustomColor))
+                    : DSColor.background)
                     .ignoresSafeArea()
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.35),
                                value: selectedPaint)
@@ -3490,9 +3453,7 @@ private struct ShelfCoverflowView: View {
             return CoverTint.luminance(paint) >= 0.58
                 ? Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255) : .white
         }
-        let rgb = CoverTint.RGB(hexString: coverflowCustomColor)
-        return CoverTint.luminance(rgb) >= 0.58
-            ? Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255) : .white
+        return Color(red: 0x23 / 255, green: 0x42 / 255, blue: 0x3A / 255)
     }
 
     private func computeSelectedPaint() async {

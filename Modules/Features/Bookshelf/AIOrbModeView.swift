@@ -24,6 +24,7 @@ struct AIOrbModeView: View {
     @State private var searchTask: Task<Void, Never>?
     @State private var pickerItem: PhotosPickerItem?
     @State private var showReader = false
+    @State private var inputOpen = false
     @FocusState private var inputFocused: Bool
     @StateObject private var speech = OrbSpeechRecognizer()
 
@@ -34,21 +35,42 @@ struct AIOrbModeView: View {
     // body 拆成小块 opaque 子视图：Release 下大 body 易触发
     // type-checker 超时（build14 多轮 exit 65 排查结论），行为不变。
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            statusBlock
-                .opacity(inputFocused ? 0 : 1)
-            orbBlock
-            if phase == .deliver, let book = foundBook {
-                deliverCard(book)
+        // 素材版（2026-12-20 定调）：干干净净只有小光球在下方、下面空荡荡，
+        // 点击才升起输入框；无快捷词、无标题文案、无书卡选择项。
+        GeometryReader { proxy in
+            ZStack {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if inputOpen, phase == .idle {
+                            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                                inputOpen = false
+                            }
+                            inputFocused = false
+                        }
+                    }
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    if phase == .searching || phase == .celebrate || phase == .deliver || phase == .listening {
+                        Text(statusText)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Color(red: 0.11, green: 0.23, blue: 0.37))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
+                            .padding(.bottom, 8)
+                    }
+                    orbBlock
+                    if phase == .deliver, let book = foundBook {
+                        deliverCard(book)
+                    }
+                    Spacer(minLength: 0)
+                        .frame(height: proxy.size.height * 0.16)
+                }
             }
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // 背景只挂 .background 并裁剪：大尺寸环形书架不参与布局，
-        // 不会把顶栏/输入框撑出屏幕（build14 装机卡死根因）。
         .background { OrbLibraryBackground() }
-        .overlay(alignment: .top) { header }
+        .overlay(alignment: .topTrailing) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { dock }
         .onChange(of: pickerItem) { _, item in
             Task { await recognizeScreenshot(item) }
@@ -68,7 +90,8 @@ struct AIOrbModeView: View {
         .onDisappear { searchTask?.cancel(); speech.stop() }
     }
 
-    // 底部区：快捷词 + 输入框，safeAreaInset 保证贴键盘上沿、键盘不遮挡
+    // 底部区：点击小光球才升起输入框，贴键盘上沿
+    @ViewBuilder
     private var dock: some View {
         VStack(spacing: 10) {
             if phase == .searching {
@@ -81,83 +104,41 @@ struct AIOrbModeView: View {
                     .buttonStyle(.bordered)
                     .background(.ultraThinMaterial, in: Capsule())
             }
-            quickChips
-            inputBar
+            if inputOpen || phase == .listening {
+                inputBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
         .padding(.top, 6)
     }
 
-    private var quickChips: some View {
-        HStack(spacing: 10) {
-            chip("废土拾荒") { startSearch("废土拾荒") }
-            chip("记不清书名") {
-                statusText = "记不清没关系，描述一下剧情我来找"
-                inputFocused = true
-            }
-            chip("轻松治愈") { startSearch("轻松治愈") }
-        }
-    }
-
-    private func chip(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .font(.subheadline)
-            .foregroundStyle(Color(red: 0.17, green: 0.37, blue: 0.57))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(Color.white.opacity(0.62), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.95), lineWidth: 1))
-    }
-
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("青阅").font(.title2.weight(.bold))
-                    .foregroundStyle(Color(red: 0.11, green: 0.23, blue: 0.37))
-                Text("AI 图书馆").font(.caption)
-                    .foregroundStyle(Color(red: 0.36, green: 0.51, blue: 0.68))
-            }
-            Spacer()
-            // 传统界面入口始终可见可点：玻璃胶囊 + 足够点击区
-            Button {
-                speech.stop()
-                searchTask?.cancel()
-                interfaceMode = "traditional"
-            } label: {
-                Text("传统界面")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color(red: 0.17, green: 0.37, blue: 0.57))
-                    .padding(.horizontal, 16)
-                    .frame(height: 40)
-                    .background(Color.white.opacity(0.55), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.95), lineWidth: 1))
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("切换到传统界面")
+        Button {
+            speech.stop()
+            searchTask?.cancel()
+            interfaceMode = "traditional"
+        } label: {
+            Text("传统界面")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color(red: 0.17, green: 0.37, blue: 0.57))
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+                .background(Color.white.opacity(0.55), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.95), lineWidth: 1))
+                .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("切换到传统界面")
         .padding(.horizontal, 20)
         .padding(.top, 10)
     }
 
-    private var statusBlock: some View {
-        VStack(spacing: 6) {
-            Text(statusText)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Color(red: 0.11, green: 0.23, blue: 0.37))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            Text("说话、打字、发截图都可以找我")
-                .font(.subheadline)
-                .foregroundStyle(Color(red: 0.36, green: 0.51, blue: 0.68))
-        }
-    }
-
     private var orbBlock: some View {
         OrbView(phase: phase)
-            .frame(width: phase == .searching ? 170 : 235,
-                   height: phase == .searching ? 170 : 235)
+            .frame(width: phase == .searching ? 230 : 260,
+                   height: phase == .searching ? 250 : 268)
             .scaleEffect(inputFocused ? 0.78 : 1)
             .offset(x: phase == .searching ? -40 : 0,
                     y: phase == .searching ? -30 : 0)
@@ -165,11 +146,14 @@ struct AIOrbModeView: View {
             .animation(.easeInOut(duration: 0.35), value: inputFocused)
             .contentShape(Rectangle())
             .onTapGesture {
-                // 聆听中点球退出，待机点球开始聆听
+                // 点击小光球才出输入框；聆听中点球退出
                 if phase == .listening {
                     stopListening()
-                } else if phase == .idle {
-                    startListening()
+                } else if phase == .idle || phase == .deliver {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+                        inputOpen.toggle()
+                    }
+                    if inputOpen { inputFocused = true } else { inputFocused = false }
                 }
             }
             .padding(.vertical, 14)
@@ -442,271 +426,132 @@ struct AIOrbModeView: View {
     }
 }
 
-// MARK: - 小光球（分层渲染 + 代码动画，无序列帧）
+// MARK: - 小光球（素材版：透明 PNG 待机 + 120 帧序列帧翻找/递书）
 
 private struct OrbView: View {
     var phase: AIOrbModeView.Phase
     @State private var breathe = false
-    @State private var earCross = false
-    @State private var scanSweep = false
+    @State private var frame = 0
+    @State private var frameTask: Task<Void, Never>?
 
     var body: some View {
-        GeometryReader { proxy in
-            let size = min(proxy.size.width, proxy.size.height)
-            ZStack {
-                rings(size: size)
-                ear(angle: earCross ? 38 : -14, size: size)
-                    .offset(x: -size * 0.20, y: -size * 0.46)
-                ear(angle: earCross ? -38 : 14, size: size)
-                    .offset(x: size * 0.20, y: -size * 0.46)
-                sideWing(size: size).offset(x: -size * 0.44, y: size * 0.10)
-                sideWing(size: size).scaleEffect(x: -1).offset(x: size * 0.44, y: size * 0.10)
-                ball(size: size)
-                faceScreen(size: size)
-                eyes(size: size)
-                highlight(size: size)
-                if phase == .searching {
-                    scanBeam(size: size)
-                }
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .offset(y: breathe ? -7 : 7)
-            .animation(.easeInOut(duration: phase == .listening ? 1.1 : 2.2)
-                .repeatForever(autoreverses: true), value: breathe)
-            .rotationEffect(.degrees(phase == .searching ? (scanSweep ? 5 : -5) : 0))
-            .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: scanSweep)
-        }
-        .onAppear { breathe = true; scanSweep = true }
-        .onChange(of: phase) { _, newPhase in
-            if newPhase == .celebrate {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.55)) { earCross = true }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(0.45))
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { earCross = false }
-                }
+        ZStack {
+            waterRings
+            if phase == .searching || phase == .celebrate {
+                OrbAtlasFrame(frame: frame)
+                    .transition(.opacity)
+            } else {
+                Image("orb-body")
+                    .resizable()
+                    .scaledToFit()
+                    .shadow(color: Color.cyan.opacity(0.35), radius: 18, y: 8)
+                    .offset(y: breathe ? -6 : 6)
+                    .animation(.easeInOut(duration: phase == .listening ? 1.1 : 2.4)
+                        .repeatForever(autoreverses: true), value: breathe)
+                    .transition(.opacity)
             }
         }
+        .onAppear { breathe = true; OrbAtlasFrame.preload(); syncFrames() }
+        .onChange(of: phase) { _, _ in syncFrames() }
+        .onDisappear { frameTask?.cancel() }
     }
 
-    // 发光水面圆环：三层涟漪 + 中央光池（对齐原型 water/glow-pool）
-    private func rings(size: CGFloat) -> some View {
+    // 水面涟漪光圈：光池 + 同心发光椭圆（参考图效果）
+    private var waterRings: some View {
         ZStack {
             Ellipse()
-                .fill(RadialGradient(colors: [Color.cyan.opacity(0.45), .clear],
-                                     center: .center, startRadius: 2, endRadius: size * 0.42))
-                .frame(width: size * 0.95, height: size * 0.26)
-                .blur(radius: 6)
-                .offset(y: size * 0.44)
-            ForEach(0..<3, id: \.self) { i in
+                .fill(RadialGradient(colors: [Color.cyan.opacity(0.40), .clear],
+                                     center: .center, startRadius: 2, endRadius: 110))
+                .frame(width: 240, height: 64)
+                .blur(radius: 8)
+            ForEach(0..<4, id: \.self) { i in
                 Ellipse()
                     .stroke(Color(red: 0.47, green: 0.86, blue: 1.0)
-                        .opacity(0.75 - Double(i) * 0.22), lineWidth: 1.6)
-                    .frame(width: size * (0.78 + CGFloat(i) * 0.30),
-                           height: size * (0.20 + CGFloat(i) * 0.075))
-                    .offset(y: size * 0.44)
+                        .opacity(0.70 - Double(i) * 0.16), lineWidth: 1.6)
+                    .frame(width: 190 + CGFloat(i) * 52,
+                           height: 50 + CGFloat(i) * 14)
             }
         }
+        .offset(y: 118)
+        .allowsHitTesting(false)
     }
 
-    // 侧光翼（定稿图球体两侧小翅）
-    private func sideWing(size: CGFloat) -> some View {
-        Capsule()
-            .fill(LinearGradient(colors: [Color.cyan.opacity(0.9), Color.blue.opacity(0.45)],
-                                 startPoint: .leading, endPoint: .trailing))
-            .frame(width: size * 0.20, height: size * 0.075)
-            .rotationEffect(.degrees(18))
-            .shadow(color: .cyan.opacity(0.55), radius: 6)
-    }
-
-    // 玻璃球体：多层径向渐变 + 虹彩边缘
-    private func ball(size: CGFloat) -> some View {
-        Circle()
-            .fill(RadialGradient(
-                colors: [Color.white.opacity(0.95), Color(red: 0.75, green: 0.90, blue: 1.0),
-                         Color(red: 0.45, green: 0.70, blue: 0.95)],
-                center: UnitPoint(x: 0.32, y: 0.28), startRadius: size * 0.05, endRadius: size * 0.62))
-            .frame(width: size * 0.82, height: size * 0.82)
-            .overlay {
-                Circle().strokeBorder(
-                    AngularGradient(colors: [.cyan, .purple.opacity(0.6), .pink.opacity(0.5), .cyan],
-                                    center: .center),
-                    lineWidth: 2)
-                    .opacity(0.55)
-            }
-            .shadow(color: .cyan.opacity(0.45), radius: 24, y: 10)
-    }
-
-    // 黑玻璃面屏
-    private func faceScreen(size: CGFloat) -> some View {
-        Ellipse()
-            .fill(RadialGradient(
-                colors: [Color(red: 0.08, green: 0.16, blue: 0.30), Color(red: 0.02, green: 0.05, blue: 0.12)],
-                center: UnitPoint(x: 0.4, y: 0.35), startRadius: 4, endRadius: size * 0.42))
-            .frame(width: size * 0.68, height: size * 0.58)
-            .overlay(alignment: .bottom) {
-                Ellipse().stroke(Color.cyan.opacity(0.8), lineWidth: 2)
-                    .frame(width: size * 0.68, height: size * 0.58)
-                    .mask(Rectangle().frame(height: size * 0.14).offset(y: size * 0.20))
-            }
-    }
-
-    private func highlight(size: CGFloat) -> some View {
-        Ellipse()
-            .fill(Color.white.opacity(0.35))
-            .frame(width: size * 0.20, height: size * 0.10)
-            .rotationEffect(.degrees(-24))
-            .offset(x: -size * 0.14, y: -size * 0.16)
-            .blur(radius: 2)
-    }
-
-    private func scanBeam(size: CGFloat) -> some View {
-        Capsule()
-            .fill(LinearGradient(colors: [.cyan.opacity(0.0), .cyan.opacity(0.55), .cyan.opacity(0.0)],
-                                 startPoint: .leading, endPoint: .trailing))
-            .frame(width: size * 1.5, height: 5)
-            .rotationEffect(.degrees(scanSweep ? 14 : -14))
-            .offset(y: -size * 0.05)
-            .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true), value: scanSweep)
-    }
-
-    @MainActor private func ear(angle: Double, size: CGFloat) -> some View {
-        Ellipse()
-            .fill(LinearGradient(colors: [Color(red: 0.55, green: 0.90, blue: 1.0),
-                                          Color(red: 0.15, green: 0.62, blue: 0.95)],
-                                 startPoint: .top, endPoint: .bottom))
-            .frame(width: size * 0.14, height: size * 0.36)
-            .overlay(Ellipse().strokeBorder(Color.white.opacity(0.7), lineWidth: 1))
-            .overlay(alignment: .bottom) {
-                Capsule().fill(Color.white.opacity(0.9))
-                    .frame(width: size * 0.15, height: size * 0.045)
-                    .offset(y: size * 0.02)
-            }
-            .shadow(color: .cyan.opacity(0.6), radius: 8)
-            .rotationEffect(.degrees(angle), anchor: .bottom)
-            .animation(.spring(response: 0.35, dampingFraction: 0.6), value: angle)
-    }
-
-    @MainActor @ViewBuilder
-    private func eyes(size: CGFloat) -> some View {
-        HStack(spacing: size * 0.16) {
-            eye(size: size)
-            eye(size: size)
-        }
-        .offset(y: -size * 0.02)
-    }
-
-    @MainActor @ViewBuilder
-    private func eye(size: CGFloat) -> some View {
+    // 序列帧段（舒适原版 120 帧 10fps）：翻找 20–37 入场、38–67 循环；
+    // 庆祝递书 68–119。搜多久翻多久，可变长。
+    private func syncFrames() {
+        frameTask?.cancel()
         switch phase {
-        case .listening:
-            Circle().fill(Color.cyan)
-                .frame(width: size * 0.06, height: size * 0.11)
-                .shadow(color: .cyan, radius: 6)
         case .searching:
-            Capsule().fill(Color.cyan)
-                .frame(width: size * 0.09, height: size * 0.035)
-                .shadow(color: .cyan, radius: 6)
-        default:
-            // 弯眼笑：弧线
-            Path { path in
-                path.addArc(center: CGPoint(x: size * 0.055, y: size * 0.055),
-                            radius: size * 0.062,
-                            startAngle: .degrees(200), endAngle: .degrees(340), clockwise: false)
+            frame = 20
+            frameTask = Task { @MainActor in
+                let start = Date()
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if Task.isCancelled { break }
+                    let step = Int(Date().timeIntervalSince(start) / 0.1)
+                    frame = step < 18 ? 20 + step : 38 + (step - 18) % 30
+                }
             }
-            .stroke(Color.cyan, style: StrokeStyle(lineWidth: size * 0.030, lineCap: .round))
-            .frame(width: size * 0.11, height: size * 0.11)
-            .shadow(color: .cyan, radius: 6)
+        case .celebrate:
+            frame = 68
+            frameTask = Task { @MainActor in
+                while !Task.isCancelled, frame < 119 {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled { break }
+                    frame += 1
+                }
+            }
+        default:
+            break
         }
+    }
+}
+
+/// 序列帧图集切帧：10 列 × 12 行，每帧 180×195（图集 1800×2340）。
+/// CGImage 裁剪单帧，避免 animationImages 全帧解码内存暴雷。
+private struct OrbAtlasFrame: View {
+    var frame: Int
+    private static var atlas: CGImage?
+    /// 后台预解码图集，避免首次翻找时主线程解码卡在动画起点。
+    static func preload() {
+        guard atlas == nil else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let image = UIImage(named: "orb-atlas")?.cgImage
+            DispatchQueue.main.async { atlas = image }
+        }
+    }
+
+    var body: some View {
+        if let image = Self.cropped(frame) {
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .scaledToFit()
+        } else {
+            Image("orb-body").resizable().scaledToFit()
+        }
+    }
+
+    private static func cropped(_ frame: Int) -> CGImage? {
+        guard let atlas else { return nil }
+        let cols = 10
+        let cellW = atlas.width / cols
+        let cellH = atlas.height / 12
+        let rect = CGRect(x: (frame % cols) * cellW,
+                          y: (frame / cols) * cellH,
+                          width: cellW, height: cellH)
+        return atlas.cropping(to: rect)
     }
 }
 
 private struct OrbLibraryBackground: View {
     var body: some View {
-        GeometryReader { proxy in
-            let w = proxy.size.width
-            let h = proxy.size.height
-            ZStack {
-                LinearGradient(colors: [Color(red: 0.92, green: 0.96, blue: 1.0),
-                                        Color(red: 0.97, green: 0.99, blue: 1.0),
-                                        Color(red: 0.88, green: 0.94, blue: 1.0)],
-                               startPoint: .top, endPoint: .bottom)
-                // 顶部光柱
-                Ellipse()
-                    .fill(RadialGradient(colors: [Color.white.opacity(0.95), .clear],
-                                         center: .center, startRadius: 4, endRadius: w * 0.62))
-                    .frame(width: w * 1.5, height: h * 0.42)
-                    .position(x: w / 2, y: -h * 0.04)
-                // 环形书架：三层弧线 + 沿弧书脊（相对尺寸，裁剪在屏内）
-                ForEach(0..<3, id: \.self) { layer in
-                    shelfArc(layer: layer, width: w, height: h)
-                }
-                // 全息书卡
-                holoCard(width: w).position(x: w * 0.14, y: h * 0.36)
-                holoCard(width: w).position(x: w * 0.87, y: h * 0.32)
-                holoCard(width: w * 0.76).position(x: w * 0.84, y: h * 0.45)
-                // 星尘粒子（确定性分布，避免随机抖动）
-                ForEach(0..<26, id: \.self) { i in
-                    Circle()
-                        .fill(Color.white.opacity(0.85))
-                        .frame(width: i % 5 == 0 ? 3.5 : 2, height: i % 5 == 0 ? 3.5 : 2)
-                        .shadow(color: Color(red: 0.62, green: 0.89, blue: 1.0), radius: 3)
-                        .position(x: w * CGFloat((i * 37) % 100) / 100,
-                                  y: h * CGFloat((i * 53) % 78) / 100)
-                }
-            }
-            .frame(width: w, height: h)
-            .clipped()
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
-
-    private func shelfArc(layer: Int, width w: CGFloat, height h: CGFloat) -> some View {
-        let arcWidth = w * (1.52 - CGFloat(layer) * 0.13)
-        let arcHeight = h * (0.30 - CGFloat(layer) * 0.035)
-        let topY = h * (0.055 + CGFloat(layer) * 0.075)
-        return ZStack {
-            Ellipse()
-                .trim(from: 0.04, to: 0.46)
-                .stroke(Color.white.opacity(0.92 - Double(layer) * 0.10), lineWidth: 3)
-                .frame(width: arcWidth, height: arcHeight)
-                .shadow(color: Color(red: 0.35, green: 0.67, blue: 0.94).opacity(0.35), radius: 4, y: 3)
-                .position(x: w / 2, y: topY + arcHeight / 2)
-            // 沿弧书脊：左右两侧密、中间疏（透视感）
-            ForEach(0..<22, id: \.self) { i in
-                let t = Double(i) / 21.0
-                let angle = Double.pi * (0.08 + t * 0.84)
-                let x = w / 2 + cos(angle) * Double(arcWidth) / 2
-                let y = Double(topY) + Double(arcHeight) / 2 - sin(angle) * Double(arcHeight) / 2
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(LinearGradient(
-                        colors: [Color.white.opacity(0.95),
-                                 Color(red: 0.59, green: 0.80, blue: 0.98).opacity(0.80)],
-                        startPoint: .top, endPoint: .bottom))
-                    .frame(width: 5, height: 20 - CGFloat(layer) * 3)
-                    .opacity(0.35 + abs(t - 0.5) * 1.1)
-                    .position(x: CGFloat(x), y: CGFloat(y) - 8)
-            }
-        }
-    }
-
-    private func holoCard(width w: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(LinearGradient(colors: [Color(red: 0.50, green: 0.83, blue: 1.0),
-                                              Color(red: 0.25, green: 0.62, blue: 0.91)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: w * 0.045, height: w * 0.058)
-            Capsule().fill(Color(red: 0.35, green: 0.67, blue: 0.94).opacity(0.45))
-                .frame(width: w * 0.11, height: 4)
-            Capsule().fill(Color(red: 0.35, green: 0.67, blue: 0.94).opacity(0.35))
-                .frame(width: w * 0.07, height: 4)
-        }
-        .padding(9)
-        .background(Color.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 11))
-        .overlay(RoundedRectangle(cornerRadius: 11)
-            .strokeBorder(Color.white.opacity(0.85), lineWidth: 1))
-        .shadow(color: Color(red: 0.35, green: 0.67, blue: 0.94).opacity(0.22), radius: 8, y: 4)
+        // 图书馆场景素材轻模糊，书架看得见（翻找动画要用），无厚遮罩
+        Image("orb-library-bg")
+            .resizable()
+            .scaledToFill()
+            .blur(radius: 2.5)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
     }
 }
 
