@@ -10,7 +10,6 @@ struct SettingsView: View {
     /// 來源配置管理, 模組 and its pages, and 聚合設定 push `ExploreNavigationRoute` values. A page
     /// opened by `navigationDestination(isPresented:)` on a stack without a path is pushed again on
     /// top of a value pushed after it (模組 reappeared over 測試倉庫), so each is a value.
-    @State private var path = NavigationPath()
     /// 模組's 新增模組 (its toolbar), presented from this root: the one place a module is added.
     @StateObject private var moduleFlow = RuleModuleAddFlow()
     @State private var showDownloadManager = false
@@ -45,7 +44,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
                 Form {
                     // 青阅设置首页五入口（2026-12-14 用户拍板）：子项进二级页，
                     // 首页只剩五条。登录卡、反馈中心已删；AI 助手在阅读设置里
