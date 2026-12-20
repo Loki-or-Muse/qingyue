@@ -22,6 +22,13 @@ struct ContentView: View {
     @StateObject private var rootTabBar = RootTabBarVisibility()
     @State private var selectedRootTab: RootTabItem = .bookshelf
     @AppStorage("qingyueInterfaceMode") private var interfaceMode = "traditional"
+    /// AI开关（2026-12-20 qianliu）：开则小光球在任意模式/界面常驻，
+    /// AI图书馆只是场景模式；默认关（不是所有人都有 API key）。
+    @AppStorage("qingyueAIOrbEnabled") private var aiOrbEnabled = false
+    @State private var showOrbPanel = false
+    @State private var orbOffset = CGSize.zero
+    @State private var orbDragStart = CGSize.zero
+    @State private var orbDragEndedAt = Date.distantPast
     /// 新手導覽: up at a device's first launch, and again from 設定 → 關於.
     @State private var onboarding = OnboardingState()
     /// A keyword a book source handed back via `java.searchBook`, or a detail page's author,
@@ -106,7 +113,65 @@ struct ContentView: View {
                 .environmentObject(store)
                 .environmentObject(subscriptionStore)
         } else {
-            tabView
+            ZStack(alignment: .bottomTrailing) {
+                tabView
+                if aiOrbEnabled {
+                    orbOverlay
+                }
+            }
+            .onChange(of: aiOrbEnabled) { _, enabled in
+                if !enabled { showOrbPanel = false }
+            }
+        }
+    }
+
+    /// 常驻小光球 + 原地展开面板：盖在 tabView 上，书架三模式/发现/搜索/
+    /// 阅读页（push 在 tab 内）都在其下，任意界面可点开找书；sheet/fullScreenCover
+    /// 是系统呈现层、在其上，不受影响。小球可拖动避让正文与翻页区。
+    @ViewBuilder
+    private var orbOverlay: some View {
+        if showOrbPanel {
+            AIOrbModeView(embedded: true) {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                    showOrbPanel = false
+                }
+            }
+            .environmentObject(store)
+            .environmentObject(subscriptionStore)
+            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
+            .zIndex(1)
+        } else {
+            Image("orb-body")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 72, height: 72)
+                .shadow(color: Color.cyan.opacity(0.35), radius: 12, y: 6)
+                .padding(.trailing, 16)
+                .padding(.bottom, 96)
+                .offset(orbOffset)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    // 拖动松手不误触展开
+                    guard Date().timeIntervalSince(orbDragEndedAt) > 0.25 else { return }
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                        showOrbPanel = true
+                    }
+                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { value in
+                            orbOffset = CGSize(
+                                width: orbDragStart.width + value.translation.width,
+                                height: orbDragStart.height + value.translation.height)
+                        }
+                        .onEnded { _ in
+                            orbDragStart = orbOffset
+                            orbDragEndedAt = Date()
+                        }
+                )
+                .accessibilityLabel(localized("AI小光球"))
+                .accessibilityIdentifier("ai_orb_resident")
+                .transition(.opacity)
         }
     }
 
