@@ -21,7 +21,7 @@ enum RootTabItem: String, CaseIterable, Codable, Hashable, Identifiable {
     /// moved to the far right, 2026-10-16; 探索 first, and the app opens on it, 2026-10-25). The
     /// reader can rearrange them (#92, `GlobalSettings.rootTabOrderIDs`); with no saved order
     /// this is the order drawn. The saved visible list keeps this order regardless.
-    static let tabs: [RootTabItem] = [.bookshelf, .discover, .search, .settings]
+    static let tabs: [RootTabItem] = [.bookshelf, .discover, .search] // 设置集成右上角（2026-12-20），下面菜单只剩书架/发现/搜索
 
     /// Tabs added after readers had saved which tabs they show. A saved list that does not name
     /// one predates it, so the tab is shown; hiding it writes `hiddenMarker` into the list.
@@ -346,7 +346,7 @@ extension GlobalSettings {
     /// (`ContentView.tabView`), so a reorder rebuilds it exactly as showing a tab does.
     nonisolated static func visibleRootTabs(visibleIDs: [String], orderIDs: [String]) -> [RootTabItem] {
         let visible = Set(sanitizedRootTabVisibleIDs(visibleIDs))
-        return orderedRootTabs(orderIDs).filter { visible.contains($0.rawValue) }
+        return orderedRootTabs(orderIDs).filter { $0 != .settings && visible.contains($0.rawValue) }
     }
 
     var orderedRootTabs: [RootTabItem] {
