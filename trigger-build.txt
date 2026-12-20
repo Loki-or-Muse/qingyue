@@ -1,1 +1,1 @@
-build19 2026-12-20
+build19 2026-12-21 redo: v8 orb animation (OrbV8View + 30 orb8 assets) + multisource chapter completion wiring + orb-library-bg-1/2/3 + custom independent AI library background + shelf consistency (assets included this time)
