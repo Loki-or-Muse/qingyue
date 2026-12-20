@@ -467,7 +467,7 @@ final class MultiSourceCompletionCoordinator: ObservableObject {
         guard activeJob == nil, !queue.isEmpty else { return }
         let job = queue.removeFirst()
         let runId = UUID()
-        let task = Task(priority: .background) { [weak self] in
+        let task: Task<Void, Never> = Task(priority: .background) { [weak self] in
             await self?.run(job: job, runId: runId)
         }
         activeJob = (job.book.id, runId, task)
