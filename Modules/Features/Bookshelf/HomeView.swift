@@ -2178,9 +2178,9 @@ struct EmptyLibraryView: View {
 /// 列表/网格/Coverflow 长按都是 選取/編輯/刪除，刪除走同一确认弹窗。
 @ViewBuilder
 private func shelfBookContextMenu(
-    onBeginSelection: (() -> Void)?,
-    onEdit: @escaping () -> Void,
-    onDelete: @escaping () -> Void
+    onBeginSelection: (@MainActor () -> Void)?,
+    onEdit: @escaping @MainActor () -> Void,
+    onDelete: @escaping @MainActor () -> Void
 ) -> some View {
     if let onBeginSelection {
         Button { onBeginSelection() } label: {
