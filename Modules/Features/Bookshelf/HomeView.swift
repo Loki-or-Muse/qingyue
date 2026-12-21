@@ -2218,13 +2218,13 @@ struct BookRow: View {
     var transitionNamespace: Namespace.ID? = nil
     let onTap: (BookshelfTappedCover) -> Void
     var onCoverFrameChange: ((CGRect) -> Void)? = nil
-    let onEdit: () -> Void
-    let onDelete: () -> Void
+    let onEdit: @MainActor () -> Void
+    let onDelete: @MainActor () -> Void
     /// 作品詳情 (5f), offered for every book.
     var onShowWork: (() -> Void)? = nil
     /// 置頂 / 取消置頂 (feedback #17).
     var onTogglePin: (() -> Void)? = nil
-    var onBeginSelection: (() -> Void)? = nil
+    var onBeginSelection: (@MainActor () -> Void)? = nil
     /// The list gives the row its 左滑 (置頂, 刪除), and the system hands those to VoiceOver.
     /// When it does not (`BookshelfRowSwipe`), or the row is not in that list, the row offers
     /// them as its own actions.
@@ -2470,13 +2470,13 @@ struct BookGridCell: View {
     let onOpen: (BookshelfTappedCover) -> Void
     var onToggleSelection: () -> Void = {}
     var onCoverFrameChange: ((CGRect) -> Void)? = nil
-    let onEdit: () -> Void
-    let onDelete: () -> Void
+    let onEdit: @MainActor () -> Void
+    let onDelete: @MainActor () -> Void
     /// 作品詳情 (5f), offered for every book.
     var onShowWork: (() -> Void)? = nil
     /// 置頂 / 取消置頂 (feedback #17): the grid has no swipe, so its ••• offers it.
     var onTogglePin: (() -> Void)? = nil
-    var onBeginSelection: (() -> Void)? = nil
+    var onBeginSelection: (@MainActor () -> Void)? = nil
     /// 青阅 Hero 整页染色时网格文字的底色明暗：nil=主题底（原色），
     /// true=深 paint 用白字，false=浅 paint 用深字。
     var onDarkPaint: Bool? = nil
@@ -3014,8 +3014,8 @@ private struct BookOverflowMenu: View {
     let iconSize: CGFloat
     var controlSize: CGFloat = 44
     var isPinned = false
-    let onEdit: () -> Void
-    let onDelete: () -> Void
+    let onEdit: @MainActor () -> Void
+    let onDelete: @MainActor () -> Void
     /// 作品詳情 (5f), offered for every book.
     var onShowWork: (() -> Void)? = nil
     /// 置頂 / 取消置頂 (feedback #17).
